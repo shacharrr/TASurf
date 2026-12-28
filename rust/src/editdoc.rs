@@ -2097,3 +2097,40 @@ pub fn import_recording(baked_path: &Path, out_path: &Path, name: &str, toleranc
     report.insert("path".into(), Value::String(out_path.display().to_string()));
     Ok(report)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::interp::sample;
+
+    /// A joint segment's line depends on the keys a few segments away: a cut writes the kept side's in, so nothing done
+    /// on the other side changes it.
+    #[test]
+    fn a_cut_keeps_its_side_whatever_happens_on_the_other() {
+        let track: Value = serde_json::from_str(
+            r#"[[0, 0, "joint"], [13, -30, "joint"], [30, -80, "joint"], [41, -20, "joint", null, 6], [70, 40, "joint"],
+                [77, 41, "cubic"], [95, 10, "joint"], [120, 90, "joint"], [131, 60, "linear"], [150, 70, "joint"],
+                [171, 20, "joint", null, 0], [190, -5, "joint"], [199, 0, "linear"]]"#,
+        )
+        .unwrap();
+        let clean = track_from(&track).unwrap();
+        let mut left = clean.clone(); // slopes left from when these keys were smooth curves: they don't count
+        for (i, slope) in [(0, 4.0), (1, 9.5), (2, -1.0), (6, -7.0), (7, 3.3)] {
+            left[i].slope = Some(slope);
+        }
+        let curve = |t: &[TK]| -> Vec<String> { sample(&interp_keys(t), 200).into_iter().map(py::float_to_bits).collect() };
+        let was = curve(&clean);
+        assert_eq!(curve(&left), was);
+        for yaw in [&clean, &left] {
+            for t in 1..199 {
+                for (side, kept) in [(Side::Before, 0..t as usize + 1), (Side::After, t as usize..200)] {
+                    let mut cut = pin(yaw, Some(t), side, yaw).unwrap();
+                    for k in cut.iter_mut().filter(|k| !kept.contains(&(k.tick as usize))) {
+                        k.value += 17.0;
+                    }
+                    assert_eq!(curve(&cut)[kept.clone()], was[kept], "{t}");
+                }
+            }
+        }
+    }
+}
