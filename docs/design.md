@@ -345,9 +345,7 @@ times as far. The editor bakes the unsaved document to
 `<name>.preview.tas`, sends a `preview` request, and reads back `runs/<name>.preview.csv`. A preview is
 fresh when that CSV's `baked_hash` equals the hash of the current document's bake.
 
-Still to verify in game: that a preview at 20× is bit-identical to the same inputs at 1×. Compare a
-preview CSV with a real run of the same file using `verify --rows-only`. If `host_timescale` ever
-changed results, the preview would be a fast approximation rather than an exact one.
+A preview at 20x is bit-identical to the same inputs at 1x: checked over a 1,127-tick run on surf_year300, preview against run.
 
 ### The replay bot (built)
 
@@ -364,11 +362,11 @@ on KSF; a knife or pistol caps the player's speed at 250 although `m_flMaxspeed`
 maxspeed check compares `m_flMaxspeed` with the start state. The human in edit mode is also in collision group 2, so the bot's
 movement traces never hit them.
 
-A bot executes exactly one command per tick, so the dropped-command handling never triggers for it. What
-the bot doesn't share with a human: a human's live commands carry client-side history (the client
-predicts, batches commands when its frame rate is below the tickrate, and so on). None of that reaches
-movement except through the commands themselves, which the recording stores, so a recording should
-replay on the bot bit for bit, and that comparison is the test (`tas_run` after `tas_record`).
+A bot executes exactly one command per tick, so the dropped-command handling never triggers for it. But CS:S's
+movement asks `IsBot()` in two places: a bot that jumps without duck held is ducked until it lands (its origin
+lifted by 8.5 u), and it collides with `MONSTERCLIP` brushes. `botmove.sp` changes one byte of each while the plugin
+is loaded so the bot takes the player's way (`docs/research/replay-bot.md`). The test is that a recording with a
+jump in it replays on the bot bit for bit (`tas_run` after `tas_record`).
 
 CS:S adds bots only on maps with a navigation mesh: `bot_add` on a map without one starts
 `nav_generate`, which can take minutes and reloads the map. So at map start, if `maps/<map>.nav` doesn't
@@ -409,17 +407,18 @@ predicts in the page, and the preview replaces it.
     imitates). Without it every prediction went wrong on the first landing.
   * **Ducking:** in the air it's immediate, lifting the origin by exactly 8.5 (and lowering it again to
     stand, when there's room). On the ground it takes 27 ticks to duck (0.4 s) and 14 to stand (0.2 s).
-    While ducked, ducking or holding duck on the ground, the keys move you at a third.
+    While ducked, ducking or holding duck, on the ground or in the air, the keys move you at 0.34 of your speed.
   * **Teleports** keep the player's velocity.
 * **Double precision.** A slide along a surface the box is already closer to than `DIST_EPSILON`, after the
   velocity was clipped to it, comes out a hair into it in double precision. The game, in float32, doesn't
   stop on it, so a move of less than 1e-4 into a side counts as along it. Without that, sliding ramps stopped
   dead in about one prediction in ten.
 * **Checked against the game.** `Predict.replay(run, k, n)` (from the console) replays a run's own inputs
-  from tick k and measures how far each tick ends from where the game put the player. Over 245 starting
-  ticks of three runs on surf_beginner (ground, jumps, landings, ducking, ramps, teleports), it stayed within
-  a unit for typically 100 to 300 ticks, and never for less than 30. One recording made on a one-player
-  server doesn't fit: there CS:S ducks you in the air on every jump, as HL2 does in single player.
+  from tick k and measures how far each tick ends from where the game put the player. `tests/predict.test.js`
+  does that for four recorded runs, cut down to the brushes round their paths by `tests/make_run_fixture.py`:
+  every tick but one ends within 1/32 u of the game's, and each run played from its first tick stays within
+  0.25 u to its end, 4,263 ticks for the longest. The movement rules behind that, and what is still wrong, are in
+  `docs/research/movement-accuracy.md`.
 * **Cost.** About 15 µs a tick. The page works on it 6 ms a frame, nearest ticks first, and starts again
   whenever the inputs (`S.ver`), the paths or the map change, so a drag shows its effect while you drag.
 

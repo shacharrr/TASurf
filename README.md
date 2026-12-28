@@ -194,7 +194,8 @@ python -m tasurf check "C:/Program Files (x86)/Steam/steamapps/common/Counter-St
   seconds after you've joined one. `exec tasurf_session` kicks it, and it comes back.
   If the map had no `.nav` file, the first load reloads the map once.
 * **The bot plays a run differently from you:** a recording replayed on the bot
-  should be `bit-identical` to the recording. If it isn't, please open an issue with the console
+  should be `bit-identical` to the recording. `tas_status` should say "the replay bot moves like a player"; before
+  plugin 0.17 it crouch-jumped on every jump. If a recording still differs, please open an issue with the console
   output; `tas_bot 0` plays runs on you as before.
 
 ## Development

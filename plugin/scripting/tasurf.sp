@@ -15,7 +15,7 @@
 #pragma semicolon 1
 #pragma newdecls required
 
-#define TAS_VERSION "0.16.0"
+#define TAS_VERSION "0.17.0"
 
 public Plugin myinfo =
 {
@@ -55,6 +55,7 @@ int g_BatchDiverged;
 #include "tasurf/recorder.sp"
 #include "tasurf/mode.sp"
 #include "tasurf/bot.sp"
+#include "tasurf/botmove.sp"
 #include "tasurf/remote.sp"
 #include "tasurf/preview.sp"
 #include "tasurf/render.sp"
@@ -142,6 +143,7 @@ public void OnPluginStart()
 			FallDamage_OnClientPutInServer(i);
 		}
 	}
+	BotMove_Init();  // last: if SourceMod refuses its gamedata, everything else already works
 }
 
 public void OnMapStart()
@@ -1068,6 +1070,11 @@ public Action Cmd_Status(int client, int args)
 	else
 	{
 		TAS_Print(client, "mode: %s; replay bot: %s (%s)", mode, g_BotStatus, why);
+	}
+	if (g_cvBot.BoolValue)
+	{
+		TAS_Print(client, "the replay bot %s", g_BotMovesAsPlayer ? "moves like a player"
+			: "crouch-jumps on every jump, as CS:S's bots do, so runs with jumps differ from yours (unknown CS:S build: only 64-bit Windows is supported)");
 	}
 	if (g_HaveBaked)
 	{

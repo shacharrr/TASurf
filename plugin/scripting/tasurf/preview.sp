@@ -234,4 +234,5 @@ public void OnPluginEnd()
 	}
 	Mode_Unfreeze();
 	NoKick_Restore();  // the server's own mp_autokick again
+	BotMove_Restore();  // the game's own code again
 }
