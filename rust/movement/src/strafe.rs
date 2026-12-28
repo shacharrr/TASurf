@@ -217,6 +217,88 @@ mod tests {
         assert_eq!((cmd.side, cmd.buttons), (400.0, RIGHT));
     }
 
+    /// Fly auto-strafe at 0 degrees from this speed: per tick the side and the velocity after it.
+    fn fly(strafe: Strafe, speed: f64, ticks: usize) -> Vec<(f64, Vec3)> {
+        let world = crate::world::World::parse(&crate::world::tests::tacl(&[], "")).unwrap();
+        let (mut p, mut before) = (flying(speed), NOTHING);
+        (0..ticks)
+            .map(|_| {
+                let cmd = input(400.0, strafe).play(&p, &before, &SET, false);
+                before = Before { yaw: 0.0, side: cmd.side, heading: Some(heading(p.vel)) };
+                p.tick(&world, &SET, &cmd);
+                (cmd.side, p.vel)
+            })
+            .collect()
+    }
+    fn switches(line: &[(f64, Vec3)]) -> usize {
+        line.windows(2).filter(|w| w[0].0 * w[1].0 < 0.0).count()
+    }
+    fn farthest(line: &[(f64, Vec3)]) -> f64 {
+        line.iter().map(|(_, vel)| heading(*vel).abs()).fold(0.0, f64::max)
+    }
+
+    #[test]
+    fn the_view_leaves_the_velocity_by_what_the_keys_push() {
+        let yaw = |forward: f64, side: f64, offset: f64, before: f64| {
+            let hand = Command { yaw: 0.0, forward, side, buttons: 0 };
+            let strafe = Some(Strafe { offset, ..BEST });
+            Input { hand, strafe }.play(&flying(600.0), &Before { yaw: before, ..NOTHING }, &SET, false).yaw
+        };
+        for (forward, side, offset, before, wanted) in [
+            (0.0, -400.0, 0.0, 0.0, 0.0),    // A: along the velocity
+            (0.0, 400.0, 0.0, 0.0, 0.0),     // D: the same
+            (400.0, -400.0, 0.0, 0.0, 45.0), // W and A: 45 to the left of it
+            (0.0, -400.0, 5.0, 0.0, 5.0),    // turning harder
+            (400.0, 0.0, 0.0, 1.0, -90.0),   // W alone: the side the timeline turns to
+            (400.0, 0.0, 0.0, 0.0, 0.0),     // W alone and no turn: the timeline's own yaw
+        ] {
+            assert!((yaw(forward, side, offset, before) - wanted).abs() < 1e-6, "{forward} {side} {offset} {before}");
+        }
+    }
+
+    #[test]
+    fn on_the_ground_no_other_yaw_is_faster() {
+        let world = crate::world::World::parse(&crate::world::tests::tacl(&[], "")).unwrap();
+        for ducked in [false, true] {
+            for speed in [30.0, 220.0, 260.0, 400.0] {
+                let start = Player { ducked, ..Player::at([0.0; 3], [speed, 0.0, 0.0], true) };
+                let buttons = if ducked { crate::buttons::DUCK } else { 0 };
+                let after = |cmd: Command| {
+                    let mut p = start;
+                    p.tick(&world, &SET, &Command { buttons, ..cmd });
+                    speed2d(p.vel)
+                };
+                for (forward, side) in [(400.0, 400.0), (400.0, -400.0), (0.0, 400.0)] {
+                    let hand = Command { yaw: 0.0, forward, side, buttons };
+                    let aimed = after(Input { hand, strafe: Some(BEST) }.play(&start, &NOTHING, &SET, false));
+                    let best = (0..7200).map(|i| after(Command { yaw: i as f64 / 20.0, ..hand })).fold(0.0, f64::max);
+                    assert!(aimed >= best - 1e-4, "{ducked} {speed} {forward} {side}: {aimed} {best}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_swing_switches_less_and_loses_nothing() {
+        let to = Strafe { heading: Some(0.0), ..BEST };
+        let (straight, swinging) = (fly(to, 1000.0, 400), fly(Strafe { swing: Some(4.0), ..to }, 1000.0, 400));
+        let most = (1000.0f64 * 1000.0 + 900.0 * 400.0).sqrt();
+        assert!((speed2d(straight[399].1) - most).abs() < 1e-3 && (speed2d(swinging[399].1) - most).abs() < 1e-3);
+        assert!(switches(&swinging) * 2 < switches(&straight));
+        assert!((4.0..4.0 + 1.72).contains(&farthest(&swinging)), "a tick's turn past the swing at most");
+    }
+
+    #[test]
+    fn a_smooth_swing_turns_evenly() {
+        for (smooth, least) in [(0.0, 0.7), (0.5, 0.9), (1.0, 0.999)] {
+            let line = fly(Strafe { heading: Some(0.0), swing: Some(6.0), smooth: Some(smooth), ..BEST }, 1500.0, 600);
+            // once it swings evenly: how much of the most speed it gains
+            let gained = (speed2d(line[599].1).powi(2) - speed2d(line[99].1).powi(2)) / (900.0 * 500.0);
+            assert!(gained > least, "{smooth}: {gained}");
+            assert!(farthest(&line[100..]) < 6.05, "{smooth}");
+        }
+    }
+
     #[test]
     fn auto_bhop_lets_go_of_jump_in_the_air() {
         let hold = Input { hand: Command { buttons: JUMP, ..Default::default() }, strafe: None };

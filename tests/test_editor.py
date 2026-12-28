@@ -18,10 +18,7 @@ from tasurf.camera import CAM_MARGIN
 from tasurf.editdoc import (apply_edits, apply_op, delete_ticks, format_json, freeze_strafe, insert_ticks, normalized,
                             recording_to_timeline, splice_recording)
 from tasurf.editor import Editor, make_server
-from tasurf.physics import (AirParams, GroundParams, best_yaw, check_run, estimate_free_flight, ground_accelerate,
-                            predict_air_tick, smooth_swing_input, speed_after_air_accel, straight_sidemove, strafe_yaw,
-                            swing_close)
-from tasurf.runcsv import parse_run
+from tasurf.physics import AirParams, best_yaw, speed_after_air_accel
 from tasurf.timeline import TimelineError, float_to_bits, parse_timeline
 
 from .helpers import f32, make_csv, row
@@ -60,33 +57,6 @@ class BestYawTest(unittest.TestCase):
         yaw, _, _ = best_yaw(500.0, 0.0, 0.0, 400.0, SURF, current_yaw=725.0)
         self.assertAlmostEqual(yaw, 720.0, places=6)
         self.assertIsNone(best_yaw(500.0, 0.0, 0.0, 0.0, SURF, current_yaw=0.0))
-
-
-class EstimateTest(unittest.TestCase):
-    def test_estimate_follows_new_inputs_from_the_edit(self):
-        rows = simulate(30, lambda t: -1.0 * t, 400.0)
-        run = parse_run(make_csv(rows))
-        rep = check_run(run)
-        new = [TickInput(t, -1.0 * t if t < 12 else -2.0 * t, 0.0, 0.0, 400.0, 1024) for t in range(30)]
-        est = estimate_free_flight(run, rep, 12, new)
-        self.assertEqual([t for t, _, _ in est], list(range(12, 30)))
-        # same as stepping the model from the run's exact state at tick 11
-        cells = rows[11].split(",")
-        pos = tuple(float(c) for c in cells[6:9])
-        vel = tuple(float(c) for c in cells[9:12])
-        pos, vel = predict_air_tick(pos, vel, new[12].yaw, 0.0, 400.0, rep.params)
-        self.assertAlmostEqual(est[0][2][0], vel[0], places=3)
-
-    def test_estimate_stops_at_contact(self):
-        rows = simulate(20, lambda t: 0.0, 400.0)
-        cells = rows[15].split(",")
-        rows[15] = row(15, 0.0, 0.0, 400.0, 1024, tuple(float(c) for c in cells[6:9]),
-                       (float(cells[9]), float(cells[10]), 0.0))  # vz clipped: a surface
-        run = parse_run(make_csv(rows))
-        rep = check_run(run)
-        self.assertEqual(rep.kinds[15], "contact")
-        new = [TickInput(t, 0.0, 0.0, 0.0, 400.0, 1024) for t in range(20)]
-        self.assertEqual(estimate_free_flight(run, rep, 10, new)[-1][0], 14)
 
 
 BASE = {
@@ -290,38 +260,6 @@ def wrap(v):
 class AutoStrafeTest(unittest.TestCase):
     P = AirParams(dt=0.015, gravity=800.0, airaccelerate=150.0, maxspeed=250.0, maxvelocity=3500.0)
 
-    def test_aim_rule(self):
-        vx, vy = 600.0 * math.cos(math.radians(40)), 600.0 * math.sin(math.radians(40))
-        self.assertAlmostEqual(strafe_yaw(vx, vy, 0.0, -400.0, self.P), 40.0, places=6)    # A: look along the velocity
-        self.assertAlmostEqual(strafe_yaw(vx, vy, 0.0, 400.0, self.P), 40.0, places=6)     # D: the same, pushing right
-        self.assertAlmostEqual(strafe_yaw(vx, vy, 400.0, -400.0, self.P), 85.0, places=6)  # W+A: 45 left of it
-        self.assertAlmostEqual(strafe_yaw(vx, vy, 0.0, -400.0, self.P, offset=5.0), 45.0, places=6)  # harder
-        self.assertIsNone(strafe_yaw(vx, vy, 400.0, 0.0, self.P))                         # W alone, no turn
-        self.assertAlmostEqual(strafe_yaw(vx, vy, 400.0, 0.0, self.P, turn=-1.0), -50.0, places=6)
-        self.assertIsNone(strafe_yaw(vx, vy, 0.0, 0.0, self.P))
-        for fmove, smove in ((0.0, -400.0), (0.0, 400.0), (400.0, -400.0), (400.0, 400.0)):
-            y = strafe_yaw(vx, vy, fmove, smove, self.P)
-            best = best_yaw(vx, vy, fmove, smove, self.P, y)
-            self.assertAlmostEqual(speed_after_air_accel(vx, vy, y, fmove, smove, self.P), best[1], places=6)
-            self.assertAlmostEqual(best[1], math.hypot(600.0, 30.0), places=6)  # the most there is
-
-    def test_ground_rule_is_the_best_prestrafe(self):
-        # friction first, then the most ground acceleration: checked against every yaw
-        for ducked in (False, True):
-            g = GroundParams(accelerate=5.0, friction=4.0, stopspeed=75.0, ducked=ducked)
-            for speed in (30.0, 220.0, 240.0, 260.0, 300.0, 400.0):
-                for fm, sm in ((400.0, 400.0), (400.0, -400.0), (0.0, 400.0), (0.0, -400.0)):
-                    vx, vy = speed * math.cos(0.3), speed * math.sin(0.3)
-                    y = strafe_yaw(vx, vy, fm, sm, self.P, ground=g)
-                    got = math.hypot(*ground_accelerate(vx, vy, y, fm, sm, self.P, g))
-                    best = max(math.hypot(*ground_accelerate(vx, vy, a / 20.0, fm, sm, self.P, g))
-                               for a in range(-3600, 3600))
-                    self.assertGreaterEqual(got, best - 1e-6, (ducked, speed, fm, sm))
-        g = GroundParams(5.0, 4.0, 75.0)
-        self.assertAlmostEqual(strafe_yaw(100.0, 0.0, 400.0, 0.0, self.P, ground=g), 0.0)  # slow: W straight on
-        self.assertIsNone(strafe_yaw(400.0, 0.0, 400.0, 0.0, self.P, ground=g))  # fast W alone: which side?
-        self.assertIsNone(strafe_yaw(2.0, 0.0, 400.0, 400.0, self.P, ground=g))  # friction stops it
-
     def test_parse_and_bake(self):
         doc = dict(OPS, strafe=[{"from": 40, "to": 70}, [80, 90, 3.5]])
         tl = parse_timeline(doc)
@@ -337,89 +275,6 @@ class AutoStrafeTest(unittest.TestCase):
                 parse_timeline(dict(OPS, strafe=bad))
             self.assertIn(why, str(e.exception))
 
-    def test_straight_goes_straight_at_the_most_speed(self):
-        # A or D picked each tick towards the heading, at the max-gain angle: the heading stays within one tick's turn
-        # of the target while the speed grows by the most there is, sqrt(v^2 + 30^2) a tick
-        self.assertEqual(straight_sidemove(500.0, 0.0, 400.0, 10.0), -400.0)   # heading to the left: A
-        self.assertEqual(straight_sidemove(500.0, 0.0, -400.0, -10.0), 400.0)  # to the right: D
-        self.assertEqual(straight_sidemove(500.0, 0.0, 0.0, 10.0), 0.0)        # no side key: nothing to pick
-        self.assertEqual(straight_sidemove(0.5, 0.0, 400.0, 10.0), 400.0)      # no speed: the held key stays
-        for heading in (0.0, 37.0, 179.0, -120.0):
-            v0 = 500.0
-            pos, vel = (0.0, 0.0, 0.0), (v0 * math.cos(math.radians(heading)), v0 * math.sin(math.radians(heading)), 0.0)
-            sides = set()
-            for n in range(1, 301):
-                smove = straight_sidemove(vel[0], vel[1], 400.0, heading)
-                sides.add(smove)
-                yaw = strafe_yaw(vel[0], vel[1], 0.0, smove, self.P)
-                speed = math.hypot(vel[0], vel[1])
-                pos, vel = predict_air_tick(pos, vel, yaw, 0.0, smove, self.P)
-                self.assertAlmostEqual(math.hypot(vel[0], vel[1]), math.hypot(speed, 30.0), places=6)
-                err = (math.degrees(math.atan2(vel[1], vel[0])) - heading + 180.0) % 360.0 - 180.0
-                self.assertLessEqual(abs(err), math.degrees(math.atan(30.0 / speed)) + 1e-9, (heading, n))
-            self.assertEqual(sides, {-400.0, 400.0})  # both keys, as it zigzags
-            # the path: within a few units of the line through the start, after 300 ticks (over 2000 units)
-            across = -pos[0] * math.sin(math.radians(heading)) + pos[1] * math.cos(math.radians(heading))
-            self.assertLess(abs(across), 5.0, heading)
-
-    def test_swing_sweeps_fewer_times(self):
-        # with a swing the side is kept until the direction is that far past the heading: far fewer switches than
-        # perfect (every tick or two), every tick still gaining the most there is, and the path weaving within
-        # about the swing of the heading
-        self.assertEqual(straight_sidemove(500.0, 0.0, 400.0, 3.0, 5.0, -400.0), -400.0)  # A, 3° short: keep A
-        self.assertEqual(straight_sidemove(500.0, 0.0, 400.0, -3.0, 5.0, -400.0), -400.0)  # A, 3° past: still A
-        self.assertEqual(straight_sidemove(500.0, 0.0, 400.0, -6.0, 5.0, -400.0), 400.0)  # A, 6° past: switch to D
-        self.assertEqual(straight_sidemove(500.0, 0.0, 400.0, 6.0, 5.0, 400.0), -400.0)   # D, 6° past the other way: A
-        self.assertEqual(straight_sidemove(500.0, 0.0, 400.0, 3.0, 5.0, 0.0), -400.0)     # no side before: as perfect
-        heading, v0 = 30.0, 800.0
-        for swing in (None, 4.0):
-            pos, vel, prev, switches = (0.0, 0.0, 0.0), (v0 * math.cos(math.radians(heading)), v0 * math.sin(math.radians(heading)), 0.0), 0.0, 0
-            worst = 0.0
-            for n in range(400):
-                smove = straight_sidemove(vel[0], vel[1], 400.0, heading, swing, prev)
-                switches += prev != 0.0 and smove != prev
-                yaw = strafe_yaw(vel[0], vel[1], 0.0, smove, self.P)
-                speed = math.hypot(vel[0], vel[1])
-                pos, vel = predict_air_tick(pos, vel, yaw, 0.0, smove, self.P)
-                self.assertAlmostEqual(math.hypot(vel[0], vel[1]), math.hypot(speed, 30.0), places=6)
-                worst = max(worst, abs((math.degrees(math.atan2(vel[1], vel[0])) - heading + 180.0) % 360.0 - 180.0))
-                prev = smove
-            if swing is None:
-                perfect = switches
-                self.assertGreater(perfect, 150)
-            else:
-                self.assertLess(switches, perfect / 3)  # ±4° at 800-1000 u/s (about 2° a tick): a switch every 4-5 ticks
-                self.assertLess(worst, swing + math.degrees(math.atan(30.0 / v0)) + 1e-6)
-                self.assertGreater(worst, swing)
-
-    def test_smooth_swing(self):
-        # the turn rate changes by at most a step a tick: at 0% (the smoothest) about what a sine of that size needs,
-        # the sweep is the swing, and it keeps about three quarters of the speed gain; at 100% it always turns the
-        # most (the most speed); the view is along the velocity
-        heading, v0, swing = 30.0, 1500.0, 6.0
-        w_max = math.degrees(math.atan(30.0 / v0))
-        for close, least_gain in ((0.0, 0.7), (0.5, 0.9), (1.0, 0.999)):
-            pos, vel = (0.0, 0.0, 0.0), (v0 * math.cos(math.radians(heading)), v0 * math.sin(math.radians(heading)), 0.0)
-            prev, prev_dir, dirs, gains = 0.0, None, [], []
-            for n in range(600):
-                fm, sm, yaw = smooth_swing_input(vel[0], vel[1], prev_dir, prev, 400.0, heading, swing, close)
-                self.assertAlmostEqual(yaw, math.degrees(math.atan2(vel[1], vel[0])))  # looking along the velocity
-                self.assertAlmostEqual(math.hypot(fm, sm), 400.0, places=6)  # as hard as the held key
-                speed, prev_dir = math.hypot(vel[0], vel[1]), math.degrees(math.atan2(vel[1], vel[0]))
-                pos, vel = predict_air_tick(pos, vel, yaw, fm, sm, self.P)
-                gains.append((math.hypot(vel[0], vel[1]) ** 2 - speed ** 2) / 900.0)
-                dirs.append(math.degrees(math.atan2(vel[1], vel[0])) - heading)
-                prev = sm
-            later, rate = dirs[100:], [dirs[i] - dirs[i - 1] for i in range(101, len(dirs))]
-            self.assertGreater(sum(gains[100:]) / len(gains[100:]), least_gain, close)
-            self.assertLess(max(abs(d) for d in later), swing + 0.05, close)
-            if close == 0.0:
-                self.assertGreater(max(abs(d) for d in later), swing - 0.05)  # it sweeps all of it
-                biggest = max(abs(rate[i] - rate[i - 1]) for i in range(1, len(rate)))
-                self.assertLess(biggest, 1.1 * w_max * w_max / swing)  # no corners: a sine's change, about 0.22°/tick
-        self.assertIsNone(smooth_swing_input(0.5, 0.0, None, 0.0, 400.0, 0.0, 6.0, 0.0))  # no speed: as straight
-        self.assertIsNone(smooth_swing_input(500.0, 0.0, None, 0.0, 0.0, 0.0, 6.0, 0.0))  # no side key
-
     def test_swing_gain_parses_bakes_turns_and_freezes(self):
         tl = parse_timeline(dict(OPS, strafe=[{"from": 40, "to": 70, "heading": 87.5, "swing": 6, "gain": 90}]))
         self.assertEqual(tl.strafe[0].gain, 90.0)
@@ -434,8 +289,6 @@ class AutoStrafeTest(unittest.TestCase):
         # the first version's smooth (how close to perfect) reads as the gain it keeps: 0 is the smoothest, 75%
         old = parse_timeline(dict(OPS, strafe=[{"from": 40, "to": 70, "heading": 87.5, "swing": 6, "smooth": 0}]))
         self.assertEqual(old.strafe[0].gain, 75.0)
-        self.assertAlmostEqual(swing_close(75.0), 0.0)
-        self.assertAlmostEqual(swing_close(100.0), 1.0)
         for bad, why in (({"from": 40, "to": 70, "heading": 1, "gain": 90}, "only with a swing"),
                          ({"from": 40, "to": 70, "heading": 1, "swing": 6, "gain": 70}, "75 to 100")):
             with self.assertRaises(TimelineError) as e:

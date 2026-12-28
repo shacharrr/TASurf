@@ -1054,7 +1054,7 @@
   }
   // The paths: built again only when the runs or what's shown change, not when the tick or the camera moves.
   function buildPaths() {
-    const fresh = pvCurrent(), e = guess();  // the instant prediction, or the server's estimate
+    const fresh = pvCurrent(), e = guess();  // the instant prediction
     const hits = pathHits();  // speed lost hitting things: red posts, taller for more
     const key = [S.run, S.ghost, S.pv, e && e.x, e && e.x.length, fresh, VIS.run, VIS.ghost, VIS.est, hits];
     if (V.pathKey && key.every((k, i) => k === V.pathKey[i])) return;
@@ -1064,9 +1064,9 @@
     if (S.ghost && !fresh && VIS.ghost) parts.push([S.ghost, [0.6, 0.6, 0.6, 0.55], 1.5, false]);
     if (S.run && VIS.run) parts.push(fresh ? [S.run, [0.67, 0.67, 0.67, 0.6], 1.5, false] : [S.run, null, 3, true]);
     if (S.pv) parts.push(fresh ? [S.pv, null, 3.5, true] : [S.pv, [1, 1, 1, 0.4], 1.5, false]);
-    // the prediction in speed colours (the estimate in orange)
+    // the prediction in speed colours
     if (e && !fresh && VIS.est) parts.push([{ x: e.x, y: e.y, z: e.z, hspeed: e.hspeed, tick_interval: S.run && S.run.tick_interval },
-      e.predicted ? null : [1, 0.7, 0.28, 1], 3, false]);
+      null, 3, false]);
     const r0 = boxRun();
     let n = (r0 && r0.x.length ? 1 : 0) + hits.length;
     for (const [r] of parts) n += Math.max(0, r.x.length - 1);

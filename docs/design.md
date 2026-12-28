@@ -326,8 +326,8 @@ its kept ticks written out. The cut
 segment's straight part then runs between other ends, which can move its values in the last bits, so
 `_joint_pin` checks that every kept tick of that segment reaches the game as the same float32 (wrapped, as
 the baker writes it) and writes the kept ticks out if one doesn't (it hasn't happened in the tests). An
-insert in a joint segment adds about three keys. Analysis per edit: the first tick whose input differs from the last run (`_first_difference`), a
-free-flight estimate from that tick (`physics.estimate_free_flight`), and the best yaw per air tick
+insert in a joint segment adds about three keys. Analysis per edit: the first tick whose input differs from the last run (`_first_difference`), and
+the best yaw per air tick
 (`physics.best_yaw`, closed form `c* = max(30 − A, 0)`, checked against a brute-force scan in the tests).
 
 Recording import (`editdoc.recording_to_timeline`) unwraps yaw, keeps keyframes only where linear
@@ -482,14 +482,14 @@ first editor-made turn on surf_devs_ksf slow (0.3 u/s per tick for 17 ticks
 where the recording gained 20). So `strafe.sp` computes the yaw in the plugin
 from the actual velocity at each tick: deterministic, because the velocity is.
 The baked file carries the ranges (`@strafe`, format version 2), and the CSV
-records the yaw actually used (`yaw_bits`). The maths is in `physics.py`
-(`strafe_yaw`, the same rule, used by the editor's estimate): with add-speed
+records the yaw actually used (`yaw_bits`). The movement core has the same rule
+(`rust/movement/src/strafe.rs`), for the prediction: with add-speed
 capped at 30, gain is maximised with the wish direction perpendicular to the
 velocity, giving `sqrt(speed² + 900)`; with
 `accelspeed = airaccel·wishspeed·dt < 30`, at `v·wishdir = 30 − accelspeed`.
 Ground ticks prestrafe with the same rule: friction first, then the most
-acceleration from `sv_accelerate` (`ground_accelerate` in `physics.py` is the
-check, a brute-force search over every yaw agrees). A tick that jumps aims as air.
+acceleration from `sv_accelerate` (the core's tests check it against a brute-force
+search over every yaw). A tick that jumps aims as air.
 
 ### Recording from a tick (built)
 

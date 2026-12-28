@@ -6,7 +6,7 @@
 //! picks up (data/tasurf/requests/request.txt). The result comes back as
 //! requests/<id>.result plus the usual run CSV.
 //!
-//! All movement analysis here (best yaw, estimates) uses the reference model in
+//! All movement analysis here (best yaw) uses the reference model in
 //! physics.rs; the engine's run CSVs stay the ground truth.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -26,7 +26,7 @@ use crate::config::{self, Config};
 use crate::editdoc::{self, apply_edits, apply_op, format_json, freeze_strafe, normalized, obj, opt, save_document,
                      splice_recording, strafe_at, to_int, to_str, Edits};
 use crate::interp::sample;
-use crate::physics::{best_yaw, check_run, estimate_free_flight, header_float, params_from_run, CheckReport};
+use crate::physics::{best_yaw, check_run, header_float, params_from_run, CheckReport};
 use crate::py;
 use crate::runcsv::{find_runs, read_run, RunCsv};
 use crate::editdoc::MAX_TICKS;
@@ -572,7 +572,7 @@ impl Editor {
         preview.insert("view_pitch".into(), tl.view_pitch.as_ref().map_or(Value::Null, |k| r4(&sample(k, tl.length))));
         let (latest, _, _) = self.latest_runs(&tl.name, doc.get("_baseline"))?;
         let mut analysis = Map::new();
-        for k in ["first_diff", "estimate", "best", "params"] {
+        for k in ["first_diff", "best", "params"] {
             analysis.insert(k.into(), Value::Null);
         }
         if let Some((run, rep)) = latest {
@@ -582,25 +582,7 @@ impl Editor {
                 params.insert(k.into(), py::num(v));
             }
             analysis.insert("params".into(), Value::Object(params));
-            let first = first_difference(&inputs, &run)?;
-            analysis.insert("first_diff".into(), first.map_or(Value::Null, Value::from));
-            if let Some(k) = first {
-                let strafe: HashMap<i64, (f64, Option<f64>, Option<f64>, Option<f64>)> = tl
-                    .strafe
-                    .iter()
-                    .flat_map(|r| (r.start..r.end).map(move |t| (t, (r.offset, r.heading, r.swing, r.gain))))
-                    .collect();
-                let est = estimate_free_flight(&run, &rep, k as usize, &inputs, 20000, &strafe)?;
-                if !est.is_empty() {
-                    let mut e = Map::new();
-                    e.insert("tick".into(), ints(&est.iter().map(|x| x.0).collect::<Vec<_>>()));
-                    e.insert("x".into(), r4(&est.iter().map(|x| x.1 .0).collect::<Vec<_>>()));
-                    e.insert("y".into(), r4(&est.iter().map(|x| x.1 .1).collect::<Vec<_>>()));
-                    e.insert("z".into(), r4(&est.iter().map(|x| x.1 .2).collect::<Vec<_>>()));
-                    e.insert("hspeed".into(), r4(&est.iter().map(|x| py::hypot(x.2 .0, x.2 .1)).collect::<Vec<_>>()));
-                    analysis.insert("estimate".into(), Value::Object(e));
-                }
-            }
+            analysis.insert("first_diff".into(), first_difference(&inputs, &run)?.map_or(Value::Null, Value::from));
             analysis.insert("best".into(), best_yaws(&run, &rep, &inputs, &yaw_u)?);
         }
         let text = render_baked(&tl, &inputs);

@@ -88,7 +88,7 @@
         rows[at + 4] = +r.offset || 0;
         if (given(r.heading)) rows[at + 5] = +r.heading;
         if (given(r.swing)) rows[at + 6] = +r.swing;
-        if (given(r.gain)) rows[at + 7] = 1 - 2 * Math.sqrt(Math.max(0, 1 - r.gain / 100));  // physics.py's swing_close
+        if (given(r.gain)) rows[at + 7] = 1 - 2 * Math.sqrt(Math.max(0, 1 - r.gain / 100));  // from the gain it keeps (percent) to how close to the most turn
       });
     }
     return { n, rows };

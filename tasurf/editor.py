@@ -13,7 +13,6 @@ physics.py; the engine's run CSVs stay the ground truth.
 from __future__ import annotations
 
 import json
-import math
 import shutil
 import threading
 import time
@@ -31,7 +30,7 @@ from .bspmap import MapError, find_map, read_clip, read_map, read_props, read_tr
 from .editdoc import (MAX_TICKS, apply_edits, apply_op, format_json, freeze_strafe, import_recording, normalized,
                       save_document, splice_recording, strafe_at)
 from .interp import sample
-from .physics import best_yaw, check_run, estimate_free_flight, params_from_run
+from .physics import best_yaw, check_run, params_from_run
 from .gamefiles import GameFiles  # 3D view
 from .runcsv import find_runs, read_run
 from .timeline import (FORMAT_NAME, FORMAT_VERSION, NAME_RE, TimelineError, bits_to_float, float_to_bits, parse_start,
@@ -290,22 +289,10 @@ class Editor:
             "view_pitch": r4(sample(tl.view_pitch, tl.length)) if tl.view_pitch is not None else None,
         }
         run, rep, _, _ = self.latest_runs(tl.name, doc.get("_baseline"))
-        analysis: dict = {"first_diff": None, "estimate": None, "best": None, "params": None}
+        analysis: dict = {"first_diff": None, "best": None, "params": None}
         if run is not None and rep is not None:
             analysis["params"] = rep.params.__dict__
             analysis["first_diff"] = _first_difference(inputs, run)
-            k = analysis["first_diff"]
-            if k is not None:
-                strafe = {t: (r.offset, r.heading, r.swing, r.gain) for r in tl.strafe for t in range(r.start, r.end)}
-                est = estimate_free_flight(run, rep, k, inputs, strafe=strafe)
-                if est:
-                    analysis["estimate"] = {
-                        "tick": [t for t, _, _ in est],
-                        "x": [round(p[0], 4) for _, p, _ in est],
-                        "y": [round(p[1], 4) for _, p, _ in est],
-                        "z": [round(p[2], 4) for _, p, _ in est],
-                        "hspeed": [round(math.hypot(v[0], v[1]), 4) for _, _, v in est],
-                    }
             analysis["best"] = _best_yaws(run, rep, inputs, yaw_u)
         text = render_baked(tl, inputs)
         bake_hash = next(l for l in text.splitlines() if l.startswith("@hash ")).split()[1]

@@ -846,10 +846,7 @@
           inputs itself, at once, with a copy of the game's movement against the map's brushes, teleports and pushes, so an edit or a drag shows where
           it goes before the game's preview comes back and replaces it. It can't see displacements, props, moving brushes or map logic, so it drifts
           the further it goes.</p>
-        <p class="hint">Speed graph: last run (light), the run before it (grey), and the prediction (dashed orange). Without the map's brushes, an estimate
-          takes its place, from the
-          air model starting at the run's exact state where your edit begins, and it stops at the first tick that run touched a surface,
-          trigger or the ground: past that the model can't know the map. Timeline ▾ (by Fit) says what each thing drawn on the timeline is. The strip under the speed graph: green ground, blue ramp contact, red teleport/event.</p>
+        <p class="hint">Speed graph: last run (light), the run before it (grey), and the prediction (dashed orange). Timeline ▾ (by Fit) says what each thing drawn on the timeline is. The strip under the speed graph: green ground, blue ramp contact, red teleport/event.</p>
       <p class="hint">More in the <a href="https://github.com/shacharrr/TASurf#readme" target="_blank" rel="noopener">README</a>.</p>
     </div>
     <div data-help="export" class="help">
@@ -926,7 +923,6 @@
       <label class="chk"><input id="set_autosave" type="checkbox">Auto-save every 5 minutes, when there are changes</label>
       <div class="setsec">Editing</div>
       <label class="chk"><input id="set_follow" type="checkbox">A and D follow the yaw: moving a yaw keyframe holds A where the yaw turns left and D where it turns right (not where you set them by hand: Shift+A lets those follow again)</label>
-      <label class="chk"><input id="set_ends" type="checkbox">After auto-strafe the yaw goes on from where it ended: the tick after a range starts at the yaw the game played on its last tick (a flat end moves with it), instead of snapping back to the curve</label>
       <div class="setsec">Camera <span class="muted">this timeline's: saved with it, so its renders always look the same</span></div>
       <div class="note">What replays and renders look along. The run is the same whichever you pick.</div>
       <label class="chk"><input type="radio" name="set_cam" value="strafe">Smooth auto-strafe: its zigzag evened out, easing in and out of
@@ -1188,14 +1184,14 @@ window.addEventListener("blur", ddClose);
 document.addEventListener("wheel", e => { if (!DD.el.contains(e.target)) ddClose(); }, { capture: true, passive: true });
 "use strict";
 // ---------------------------------------------------------------- state
-const SETTINGS = { autosave: true, followKeys: true, strafeEnds: true, keys: {} };  // keys: your shortcuts, by action
+const SETTINGS = { autosave: true, followKeys: true, keys: {} };  // keys: your shortcuts, by action
 try { Object.assign(SETTINGS, JSON.parse(localStorage.getItem("tasurf.settings") || "{}")); } catch (e) { /* storage blocked */ }
 const S = {
   name: null, doc: null, norm: null, dirty: false, error: null, warnings: [],
   preview: null, analysis: null, run: null, ghost: null, runs: [],
   tick: 0, view: { start: 0, span: 600 }, sel: null,
   undo: [], redo: [], seq: 0, applied: 0, request: null,
-  pv: null, hash: null, pvRequest: null, pvHash: null, pvQueued: false, autoPreview: true, game: null,
+  pv: null, hash: null, pvRequest: null, pvHash: null, pvQueued: false, game: null,
   range: null,  // selected ticks [first, last], both included
   ver: 0,       // goes up whenever the inputs change (the instant prediction starts again)
 };
@@ -1204,8 +1200,7 @@ const VIS = { open: false, run: true, ghost: true, est: true, box: true, marks: 
   tlBest: false, tlOther: false, tlStrip: true, tlEdit: true };  // the tl ones: the timeline's
 try { Object.assign(VIS, JSON.parse(localStorage.getItem("tasurf.visuals") || "{}")); } catch (e) { /* storage blocked */ }
 function saveVis() { try { localStorage.setItem("tasurf.visuals", JSON.stringify(VIS)); } catch (e) { /* storage blocked */ } }
-// "2": previews used to move you around, so some turned auto off; the bot plays them now
-// The game previews every edit a moment later (the exact path, sped up), always: S.autoPreview stays true.
+// The game previews every edit a moment later: the exact path, sped up.
 function pvFresh() { return !!(S.pv && S.hash && S.pv.hash === S.hash && S.pv.status === "complete"); }
 // The preview shows these very inputs. The hash says so once the server has seen the edit; while you drag, and for
 // the moment after an edit, the page knows first (the instant prediction compares the inputs with what it played).
@@ -1558,7 +1553,7 @@ async function sendUpdate() {
   S.error = null; S.doc = r.doc; S.preview = r.preview; S.analysis = r.analysis; S.warnings = r.warnings || [];
   S.hash = r.hash || null;
   showErrors(); render();
-  if (S.autoPreview && !pvFresh()) schedulePreview();
+  if (!pvFresh()) schedulePreview();
 }
 let pvTimer = null;
 function schedulePreview() { clearTimeout(pvTimer); pvTimer = setTimeout(() => requestPreview(true), 900); }
@@ -1623,7 +1618,7 @@ async function applyOp(op) {
   if (S.range) S.range = [Math.min(S.range[0], S.norm.length - 1), Math.min(S.range[1], S.norm.length - 1)];
   showErrors(); render();
   status(r.message || "done", "good");
-  if (S.autoPreview && !pvFresh()) schedulePreview();
+  if (!pvFresh()) schedulePreview();
   return true;
 }
 // Record from a tick: the game plays this timeline on you up to it (sped up until two
@@ -1681,7 +1676,7 @@ async function pollRequest(id) {
     const ok = r.status && (r.status === "complete" || r.status.startsWith("recorded"));
     status(`${r.csv}: ${r.status}${r.detail ? " · " + r.detail : ""}`, ok ? "good" : "bad");
     await refreshRuns();
-    if (S.pvQueued) { S.pvQueued = false; if (S.autoPreview && !pvFresh()) requestPreview(true); }
+    if (S.pvQueued) { S.pvQueued = false; if (!pvFresh()) requestPreview(true); }
     return;
   }
   const switching = MAPSW.map && Date.now() - MAPSW.at < 60000 && S.game && S.game.map !== MAPSW.map;
@@ -1749,7 +1744,7 @@ async function openTimeline(name) {
   fitPath();
   showErrors();
   status(S.run ? `last run: ${S.run.file} (${S.run.status})` : "no runs yet: the game previews it a moment after it opens", S.run ? "" : "warn");
-  if (S.autoPreview && !pvFresh()) schedulePreview();  // the exact path of what's open, without waiting for an edit
+  if (!pvFresh()) schedulePreview();  // the exact path of what's open, without waiting for an edit
   render();
   lastDrawKey = null;
   syncGameDrawing();
@@ -1759,11 +1754,9 @@ async function openTimeline(name) {
 async function loadList() {
   const r = await api("/api/list");
   MENU.list = r;
-  fillTimelineSelect(r);
   renderLibrary();
   return r;
 }
-function fillTimelineSelect(r) {}  // the top bar shows the open timeline's name (openTimeline)
 
 // ---------------------------------------------------------------- derived data
 function yawAt(t) { return valueAt(S.norm.yaw, t); }
@@ -1775,16 +1768,13 @@ function bestAt(t) {
   return null;
 }
 // Where the edited inputs go before the game says: the instant prediction (predict.js, with the map's
-// collisions) when there is one, else the server's estimate (free flight until the first surface).
-// { first: its first tick, x, y, z, hspeed: per tick from there, predicted, done }
+// collisions). { first: its first tick, x, y, z, hspeed: per tick from there, done, events }, or null.
 function guess() {
   const p = window.Predict && Predict.result();
-  if (p && p.x.length) return { first: p.from, x: p.x, y: p.y, z: p.z, hspeed: p.hspeed, predicted: true, done: p.done, events: p.events };
-  const e = S.analysis && S.analysis.estimate;
-  if (e && e.tick.length) return { first: e.tick[0], x: e.x, y: e.y, z: e.z, hspeed: e.hspeed, predicted: false, done: true, events: [] };
+  if (p && p.x.length) return { first: p.from, x: p.x, y: p.y, z: p.z, hspeed: p.hspeed, done: p.done, events: p.events };
   return null;
 }
-function estimateAt(t) {
+function predictedAt(t) {
   const g = guess(); if (!g) return null;
   const i = t - g.first;
   return i >= 0 && i < g.x.length ? { hspeed: g.hspeed[i], x: g.x[i], y: g.y[i], z: g.z[i] } : null;
@@ -2629,7 +2619,7 @@ function drawPath() {
     const g = guess();
     if (g && !fresh && VIS.est) {
       trace({ x: g.x, y: g.y, tick_interval: S.run && S.run.tick_interval }, "#ffb347", 2, [6, 4]);
-      legend.push(g.predicted ? `orange: predicted from ${g.first}` : "orange: estimate");
+      legend.push(`orange: predicted from ${g.first}`);
     }
   }
   const hits = pathHits();
@@ -2675,7 +2665,7 @@ function drawPathMarkers() {
     ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 1.5;
     ctx.strokeRect(px(bx - 16), py(by + 16), 32 * PV.scale, 32 * PV.scale);
   }
-  const est = estimateAt(S.tick);
+  const est = predictedAt(S.tick);
   if (est) { ctx.strokeStyle = "#ffb347"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px(est.x), py(est.y), 5, 0, 7); ctx.stroke(); }
 }
 PV.el.addEventListener("wheel", e => {
@@ -2958,37 +2948,6 @@ function followKeys(a, b, force) {
     changedAny = true;
   }
   if (changedAny) mergeRanges();
-}
-// After auto-strafe the yaw goes on from where it ended (Settings): the tick after a range gets the yaw the game played on
-// its last tick (from a path of these inputs, or the prediction), so the view doesn't snap back to the curve. A flat end
-// after the range (one yaw to the last key, as Insert leaves) moves with it; otherwise a keyframe there takes it, and the
-// curve goes on to the next one. It runs once the prediction is done, and settles: the range doesn't depend on it.
-function followStrafeEnds() {
-  if (!SETTINGS.strafeEnds || !S.norm || S.error || TL.drag || PM.drag) return;
-  const p = window.Predict && Predict.result();
-  if (p && !p.done) return;
-  let moved = 0;
-  for (const r of S.norm.strafe || []) {
-    const t = r.to;
-    if (t >= S.norm.length || strafeAt(t)) continue;  // the run's end, or another range straight after
-    const pa = playedAt(t - 1); if (!pa) continue;
-    const cur = yawAt(t), y = Math.round((cur + (((pa.yaw - cur) % 360 + 540) % 360 - 180)) * 1e4) / 1e4;
-    if (Math.abs(y - cur) < 0.01) continue;
-    const keys = S.norm.yaw, after = keys.filter(k => k[0] >= t);
-    const flat = after.length && after.every(k => Math.abs(k[1] - cur) < 1e-6 && (k[3] === undefined || k[3] === null));
-    if (flat) after.forEach(k => { k[1] = Math.round((k[1] + y - cur) * 1e4) / 1e4; });
-    else {
-      const i = keys.findIndex(k => k[0] === t);
-      if (i >= 0) {
-        keys[i][1] = y;
-        if (keys[i][2] !== "joint" && keys[i][2] !== "cubic") keys[i][2] = defaultInterp();
-        if (keyJoint(keys[i]) !== null) keys[i][3] = null; else keys[i].length = 3;
-      }
-      else { keys.push([t, y, defaultInterp()]); keys.sort((a, b) => a[0] - b[0]); }
-    }
-    moved++;
-  }
-  if (moved) { S.sel = null; changed(); status(`the yaw after ${moved > 1 ? moved + " auto-strafe ranges" : "auto-strafe"} now goes on from where it ended`, ""); }
 }
 // A and D set by hand (S.norm.ad_by_hand: [from, to) spans, saved with the timeline): following the yaw leaves them.
 // A hand edit of the keys (toggling a tick, a bar drawn, dragged or deleted) marks the ticks whose A or D it changed;
@@ -3405,9 +3364,9 @@ function renderInspector() {
     insText("pvnote", fresh ? "" : "The game previews your latest edits in a moment.");
     insText("sum_pv", early ? "ended early" : fresh ? "up to date" : "outdated");
   }
-  // the instant prediction (or the server's estimate) from the first edited tick
-  const a = S.analysis, est = estimateAt(t), g = guess(), why = window.Predict ? Predict.status() : "";
-  if (g && g.predicted) {
+  // the instant prediction from the first edited tick
+  const a = S.analysis, est = predictedAt(t), g = guess(), why = window.Predict ? Predict.status() : "";
+  if (g) {
     const ref = (window.Predict && Predict.result().ref) || r, last = g.first + g.x.length - 1;
     insBadge("eststate", "predicted", "warn", "Worked out here, with the map's brushes, until the game's preview gives the exact result");
     insText("estwhy", `edited from tick ${g.first}${g.done ? "" : " · working…"}`);
@@ -3425,15 +3384,9 @@ function renderInspector() {
     insHTML("esthere", insSpeed(r.hspeed[Math.min(t, r.hspeed.length - 1)]));
     insText("estcover", "the whole run"); insText("sum_est", "exact");
   } else {
-    const e = g;
-    insBadge("eststate", e ? "estimate" : "none", e ? "warn" : "", "the game's preview gives the exact result");
+    insBadge("eststate", "none", "", "the game's preview gives the exact result");
     insText("estwhy", why || `edited from tick ${a.first_diff}`);
-    insHTML("esthere", est ? insSpeed(est.hspeed) + insDelta(est.hspeed - r.hspeed[t]) + ' <span class="muted">vs run</span>' : "<span class=\"muted\">outside the estimate</span>");
-    if (e) {
-      const last = e.first + e.x.length - 1;
-      insHTML("estcover", `${e.first}–${last} <span class="muted">· ${fmt(e.hspeed[e.hspeed.length - 1])} u/s at its end${last < r.hspeed.length ? ` (run ${fmt(r.hspeed[last])})` : ""}</span>`);
-    } else insHTML("estcover", "<span class=\"muted\" title=\"The estimate stops where the last run touched something\">none: not in free flight there</span>");
-    insText("sum_est", est ? `${fmt(est.hspeed)} u/s` : e ? "estimate" : "none");
+    insHTML("esthere", "<span class=\"muted\">–</span>"); insText("estcover", "–"); insText("sum_est", "none");
   }
   // speed lost hitting things, on the path drawn in colour
   const hits = pathHits(), hit = hits.find(hh => hh.t === t), lostAll = hits.reduce((s, hh) => s + hh.lost, 0);
@@ -3463,7 +3416,6 @@ function renderInspector() {
 let rafPending = false;
 function renderNow() {
   if (window.Predict) Predict.update(VIS.est);
-  followStrafeEnds();
   const d = TL.drag;  // dragging on the yaw row: the readout follows the prediction as it fills in
   if (d && d.bend && d.moved) status(`yaw ${(+S.norm.yaw[d.bend.i][1]).toFixed(2)}° at tick ${d.tick} · ${bendText(d)}`);
   rafPending = false; drawTimeline(); drawScroll(); drawPath(); renderInspector(); renderTransport(); scheduleDrawSync();
@@ -3720,7 +3672,6 @@ function showMenuPage(page) {
 async function refreshMenu() {
   const [list, starts] = await Promise.all([api("/api/list"), api("/api/starts")]);
   MENU.list = list; MENU.starts = starts; MENU.startsKey = startsKey(starts);
-  fillTimelineSelect(list);
   renderOpenList(); renderNew();
 }
 function startsKey(st) { return JSON.stringify((st.starts || []).map(s => [s.name, s.mtime])); }
@@ -4721,7 +4672,6 @@ document.addEventListener("keydown", e => {
 function openSettings() {
   $("set_autosave").checked = !!SETTINGS.autosave;
   $("set_follow").checked = !!SETTINGS.followKeys;
-  $("set_ends").checked = !!SETTINGS.strafeEnds;
   document.querySelectorAll("input[name=set_cam]").forEach(r => { r.checked = r.value === cameraMode(); r.disabled = !S.norm; });
   renderKeys();
   $("setdlg").showModal();
@@ -4757,7 +4707,6 @@ $("setdlg").addEventListener("close", () => { REBIND = null; });
 $("set_reset").onclick = () => { SETTINGS.keys = {}; saveSettings(); renderKeys(); status("every shortcut back to how it came", "good"); };
 $("set_autosave").onchange = e => { SETTINGS.autosave = e.target.checked; saveSettings(); };
 $("set_follow").onchange = e => { SETTINGS.followKeys = e.target.checked; saveSettings(); };
-$("set_ends").onchange = e => { SETTINGS.strafeEnds = e.target.checked; saveSettings(); render(); };
 // the timeline's camera: an edit like any other (undo), but only what replays show, so its hash and preview stay
 document.querySelectorAll("input[name=set_cam]").forEach(r => r.onchange = () => {
   if (!S.norm || !r.checked) return;
