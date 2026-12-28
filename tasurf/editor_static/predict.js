@@ -16,14 +16,11 @@
 // It reads the page's state (S) and calls valueAt, render and later-style scheduling of its own.
 "use strict";
 (() => {
-  // PARALLEL: a slide along a surface the box is already closer to than DIST_EPSILON comes out a hair into it in
-  // double precision, which the game (in float32) doesn't stop on; less than this into it counts as along it
-  const PARALLEL = 1e-4;
-  const DIST_EPSILON = 0.03125, NON_JUMP_VELOCITY = 140, MAX_CLIP_PLANES = 5, DUCK_MUL = 0.33333334, DEG = 180 / Math.PI;
+  const DIST_EPSILON = 0.03125, NON_JUMP_VELOCITY = 140, MAX_CLIP_PLANES = 5, DUCK_MUL = 0.34, DEG = 180 / Math.PI;
   const JUMP_SPEED = Math.sqrt(2 * 800 * 57);  // CS:S: a jump reaches 57 units at 800 gravity
   // CS:S stamina: a jump costs 25 of 100, recovering 19 a second; while any is left, jumps are lower and ground speed drops
   const STAMINA_JUMP = 25 / 19 * 1000, staminaRatio = ms => (100 - ms / 1000 * 19) / 100;
-  const HULL = { mins: [-16, -16, 0], maxs: [16, 16, 72] }, DUCKED = { mins: [-16, -16, 0], maxs: [16, 16, 54] };
+  const HULL = { mins: [-16, -16, 0], maxs: [16, 16, 62] }, DUCKED = { mins: [-16, -16, 0], maxs: [16, 16, 45] };
   // MASK_PLAYERSOLID: solid, window, grate, moveable, playerclip, monster
   const PLAYER_SOLID = 0x1 | 0x2 | 0x8 | 0x4000 | 0x10000 | 0x2000000;
   const IN = { attack: 1, jump: 2, duck: 4, forward: 8, back: 16, use: 32, turnleft: 128, turnright: 256,
@@ -181,7 +178,7 @@
       const d1 = s[0] * nx + s[1] * ny + s[2] * nz - dist, d2 = e[0] * nx + e[1] * ny + e[2] * nz - dist;
       if (d2 > 0) getout = true;
       if (d1 > 0) startout = true;
-      if (d1 > 0 && (d2 >= DIST_EPSILON || d2 >= d1 - PARALLEL)) return;  // in front of this side all the way: misses the brush
+      if (d1 > 0 && d2 > 0) return;  // in front of this side all the way: misses the brush
       if (d1 <= 0 && d2 <= 0) continue;  // behind it all the way
       if (d1 > d2) { const f = Math.max(0, (d1 - DIST_EPSILON) / (d1 - d2)); if (f > enter) { enter = f; at = o; } }
       else { const f = Math.min(1, (d1 + DIST_EPSILON) / (d1 - d2)); if (f < leave) leave = f; }
@@ -211,11 +208,10 @@
     const speed = Math.hypot(wx, wy);
     return speed === 0 ? [0, 0, 0] : [wx / speed, wy / speed, Math.min(speed, maxspeed)];
   }
+  // along the surface, and DIST_EPSILON u/s away from it (as the game does since its 2025 update)
   function clipVelocity(v, n, overbounce) {
-    const back = dot(v, n) * overbounce, out = [v[0] - n[0] * back, v[1] - n[1] * back, v[2] - n[2] * back];
-    const adjust = dot(out, n);
-    if (adjust < 0) for (let i = 0; i < 3; i++) out[i] -= n[i] * adjust;
-    return out;
+    const push = Math.max(0, -dot(v, n) * overbounce) + DIST_EPSILON;
+    return [v[0] + n[0] * push, v[1] + n[1] * push, v[2] + n[2] * push];
   }
   // TryPlayerMove: move for the tick, sliding along whatever the box hits (up to four times). What that costs
   // in speed adds to st.lost, unless all it touched was floor (a landing keeps the speed along the ground):
@@ -312,44 +308,48 @@
     stayOnGround(st, M);
   }
   function airMove(st, M, yaw, fmove, smove) {
-    const [wx, wy, ws] = wish(yaw, fmove, smove, M.maxspeed), v = st.vel;
+    const [wx, wy, w0] = wish(yaw, fmove, smove, M.maxspeed), ws = st.crop ? w0 * DUCK_MUL : w0, v = st.vel;
     const add = Math.min(ws, 30) - (v[0] * wx + v[1] * wy);  // AirAccelerate: the add-speed capped at 30
     if (add > 0) { const a = Math.min(M.airaccelerate * ws * M.dt * st.friction, add); v[0] += a * wx; v[1] += a * wy; }
     for (let i = 0; i < 3; i++) v[i] += st.base[i];
     slide(st, M);
     for (let i = 0; i < 3; i++) st.vel[i] -= st.base[i];
   }
+  const QUARTERS = [[-16, -16], [0, 0], [-16, 0], [0, -16]];  // the box's quarters: one on the floor is enough to stand
   function categorize(st) {  // on the ground, or in the air (a surf ramp is too steep to stand on)
+    st.friction = 1;
     if (st.vel[2] > NON_JUMP_VELOCITY) { st.ground = false; return; }
-    const t = trace(st.pos, [st.pos[0], st.pos[1], st.pos[2] - 2], hull(st));
-    if (t.fraction === 1 || !t.normal || t.normal[2] < 0.7) {
-      st.ground = false;
-      if (st.vel[2] > 0) st.friction = 0.25;
-    } else {
-      st.ground = true; st.vel[2] = 0; st.friction = 1;
-    }
+    const h = hull(st), below = [st.pos[0], st.pos[1], st.pos[2] - 2];
+    const stands = box => { const t = trace(st.pos, below, box); return t.fraction < 1 && !!t.normal && t.normal[2] >= 0.7; };
+    st.ground = stands(h) || QUARTERS.some(([x, y]) => stands({
+      mins: [Math.max(h.mins[0], x), Math.max(h.mins[1], y), h.mins[2]], maxs: [Math.min(h.maxs[0], x + 16), Math.min(h.maxs[1], y + 16), h.maxs[2]] }));
+    if (st.ground) st.vel[2] = 0;
+    else if (st.vel[2] > 0) st.friction = 0.25;
   }
-  // CS:S ducking, as the runs show it: in the air at once, the feet coming up 8.5 units (and down again to stand,
-  // when there's room); on the ground after 0.4 s held, and up again 0.2 s after letting go. On the ground the
-  // keys move you at a third of the speed while ducked, ducking or holding duck (judged before this tick's change).
-  const AIR_DUCK = 8.5;
-  function duck(st, M, buttons) {
-    const want = !!(buttons & IN.duck), pressed = want && !(st.old & IN.duck), released = !want && (st.old & IN.duck);
-    st.crop = st.ground && (st.ducked || !!st.trans || want);
-    if (st.trans) st.elapsed += 1000 * M.dt;
-    const room = p => !trace(p, p, HULL).startsolid;
-    if (want && !st.ducked) {
-      if (!st.ground) { st.pos[2] += AIR_DUCK; st.ducked = true; st.trans = null; }
-      else if (pressed || st.trans !== "down") { st.trans = "down"; st.elapsed = 0; }
-      else if (st.elapsed > 400) { st.ducked = true; st.trans = null; }
-    } else if (!want && st.ducked) {
-      if (!st.ground) {
-        const to = [st.pos[0], st.pos[1], st.pos[2] - AIR_DUCK];
-        if (room(to)) { st.pos = to; st.ducked = false; }
-        st.trans = null;
-      } else if (released || st.trans !== "up") { st.trans = "up"; st.elapsed = 0; }
-      else if (st.elapsed > 200 && room(st.pos)) { st.ducked = false; st.trans = null; }
-    } else st.trans = null;
+  // CS:S ducking (CCSGameMovement::Duck). In the air you duck at once, the feet coming up 8.5 units, and stand again
+  // as soon as there's room, the feet going back down. On the ground it takes 0.4 s of holding duck, and 0.2 s to
+  // stand again. While ducked, on the way (st.moving) or holding duck, the keys move you at DUCK_MUL of the speed.
+  // st.elapsed: ms since duck was pressed or let go, stopping at 1000 as the game's timer does.
+  const AIR_DUCK = (HULL.maxs[2] - DUCKED.maxs[2]) / 2, DUCK_MS = 400, UNDUCK_MS = 200, DUCK_TIMER = 1000;
+  function duck(st, buttons) {
+    const want = !!(buttons & IN.duck), had = !!(st.old & IN.duck);
+    st.crop = want || st.moving || st.ducked;
+    if (want) {
+      if (!had && !st.ducked) { st.moving = true; st.elapsed = 0; }
+      if (st.moving && (st.elapsed > DUCK_MS || !st.ground || st.ducked)) {
+        if (!st.ducked && !st.ground) st.pos[2] += AIR_DUCK;
+        st.ducked = true; st.moving = false;
+        categorize(st);
+      }
+    } else if (st.moving || st.ducked) {
+      if (had && st.ducked) { st.moving = true; st.elapsed = 0; }
+      const to = [st.pos[0], st.pos[1], st.pos[2] - (st.ground ? 0 : AIR_DUCK)], room = trace(st.pos, to, HULL);
+      if (room.startsolid || room.fraction !== 1) st.elapsed = 0;
+      else if (st.elapsed > UNDUCK_MS || !st.ground) {
+        st.pos = to; st.ducked = st.moving = false; st.elapsed = DUCK_TIMER;
+        categorize(st);
+      }
+    }
   }
   function jump(st, M) {
     if (!st.ground || (st.old & IN.jump)) return;  // in the air, or held since the last tick (no auto-jump)
@@ -360,7 +360,7 @@
       if (cap > 0 && s > cap) { st.vel[0] *= cap / s; st.vel[1] *= cap / s; }
     }
     st.ground = false;
-    if (st.ducked) st.vel[2] = JUMP_SPEED; else st.vel[2] += JUMP_SPEED;
+    if (st.ducked || st.moving) st.vel[2] = JUMP_SPEED; else st.vel[2] += JUMP_SPEED;
     if (st.stamina > 0) st.vel[2] *= staminaRatio(st.stamina);  // tired: a lower jump
     st.stamina = STAMINA_JUMP;
     st.vel[2] -= M.gravity * 0.5 * M.dt;  // FinishGravity
@@ -369,8 +369,12 @@
   // one tick of FullWalkMove, then the triggers the player touches (st.lost: the speed hitting things cost it)
   function tick(st, M, yaw, fmove, smove, buttons) {
     st.lost = 0;
+    if (!st.pushed) for (let i = 0; i < 3; i++) { st.vel[i] += (1 + 0.5 * M.dt) * st.base[i]; st.base[i] = 0; }  // a push left behind becomes speed
     if (st.stamina > 0) st.stamina = Math.max(0, st.stamina - 1000 * M.dt);  // ReduceTimers
-    duck(st, M, buttons);
+    if (st.moved) categorize(st); else if (st.vel[2] > 250) st.ground = false;  // the game looks again only after a teleport
+    st.moved = false;
+    st.elapsed = Math.min(DUCK_TIMER, st.elapsed + 1000 * M.dt);
+    duck(st, buttons);
     st.vel[2] -= M.gravity * 0.5 * M.dt;  // StartGravity
     st.vel[2] += st.base[2] * M.dt; st.base[2] = 0;
     clampVelocity(st.vel, M);
@@ -386,16 +390,19 @@
     st.old = buttons;
     return touch(st);
   }
+  function touches(b, pos, h) {
+    for (let i = 0; i < 3; i++) if (b.lo[i] > pos[i] + h.maxs[i] || b.hi[i] < pos[i] + h.mins[i]) return false;
+    return inside(b, pos, h);
+  }
   function touch(st) {
     const h = hull(st), base = [0, 0, 0];
     let pushed = false;
     for (const b of W.triggers) {
-      if (b.lo[0] > st.pos[0] + h.maxs[0] || b.hi[0] < st.pos[0] + h.mins[0] || b.lo[1] > st.pos[1] + h.maxs[1] ||
-        b.hi[1] < st.pos[1] + h.mins[1] || b.lo[2] > st.pos[2] + h.maxs[2] || b.hi[2] < st.pos[2] + h.mins[2] || !inside(b, st.pos, h)) continue;
+      if (!touches(b, st.pos, h)) continue;
       const t = b.trig;
       if (t.kind === "teleport") {  // to the destination (or as far from it as from the landmark), keeping the speed
         st.pos = t.landmark ? st.pos.map((c, i) => t.to[i] + c - t.landmark[i]) : t.to.slice();
-        st.ground = false; st.base = [0, 0, 0];
+        st.ground = false; st.base = [0, 0, 0]; st.pushed = false; st.moved = true;
         return "teleport";
       }
       if (t.once) { for (let i = 0; i < 3; i++) st.vel[i] += t.vel[i]; continue; }
@@ -403,7 +410,8 @@
       if (t.vel[2] > 0 && st.ground) { st.ground = false; st.pos[2] += 1; }
       pushed = true;
     }
-    st.base = pushed ? base : [0, 0, 0];
+    if (pushed) st.base = base;
+    st.pushed = pushed;
     return pushed ? "push" : null;
   }
   // a straight auto-strafe tick's sidemove (the plugin's AutoStrafe_Side: physics.py's straight_sidemove): A
@@ -532,25 +540,40 @@
     }
     return ms;
   }
-  // a duck under way after tick k - 1 (the path holding duck on the ground and not ducked yet, or the other way)
+  // a duck or a standing up under way after tick k - 1: when duck was last pressed or let go, and whether it's done
   function duckAt(r, k, dt) {
-    const j = k - 1, want = !!(r.buttons[j] & IN.duck);
-    if (!r.on_ground[j] || want === !!r.ducked[j]) return { trans: null, elapsed: 0 };
+    const j = k - 1, held = t => t >= 0 && !!(r.buttons[t] & IN.duck), want = held(j), ducked = !!r.ducked[j];
     let since = j;
-    while (since > 0 && !!(r.buttons[since - 1] & IN.duck) === want) since--;
-    return { trans: want ? "down" : "up", elapsed: (j - since) * 1000 * dt };
+    while (since >= 0 && held(since - 1) === want) since--;
+    if (since < 0) return { moving: false, elapsed: DUCK_TIMER };
+    let elapsed = (j - since) * 1000 * dt, moving = !!r.on_ground[j] && want !== ducked;
+    if (r.on_ground[j] && !want && !ducked) {  // let go before it was down: the timer runs on from the press
+      let press = since - 1;
+      while (press >= 0 && held(press - 1)) press--;
+      elapsed = (j - press) * 1000 * dt;
+      moving = elapsed <= UNDUCK_MS && !r.ducked[since - 1];
+    }
+    return { moving, elapsed: Math.min(DUCK_TIMER, elapsed) };
+  }
+  // the friction the tick before left (categorize): low while rising slowly in the air
+  function frictionAt(r, j, M) {
+    const vz = r.vz[j] + M.gravity * 0.5 * M.dt;  // before FinishGravity
+    return !r.on_ground[j] && vz > 0 && vz <= NON_JUMP_VELOCITY ? 0.25 : 1;
   }
   function startState(r, k, stamina) {  // stamina: when the caller already knows it
     if (k > 0) {
-      const j = k - 1, dt = (r.move && r.move.dt) || DEFAULT_MOVE.dt;
-      return { pos: [r.x[j], r.y[j], r.z[j]], vel: [r.vx[j], r.vy[j], r.vz[j]], ground: !!r.on_ground[j], ducked: !!r.ducked[j],
-        base: [r.base_vx[j], r.base_vy[j], r.base_vz[j]], friction: 1, old: r.buttons[j],
+      const j = k - 1, M = Object.assign({}, DEFAULT_MOVE, r.move || {}), dt = M.dt;
+      const pos = [r.x[j], r.y[j], r.z[j]], box = r.ducked[j] ? DUCKED : HULL;
+      const far = j > 0 && Math.hypot(r.x[j] - r.x[j - 1], r.y[j] - r.y[j - 1], r.z[j] - r.z[j - 1]);
+      const moved = far > Math.hypot(r.vx[j], r.vy[j], r.vz[j]) * dt + 64;  // the tick before was teleported
+      return { pos, moved, pushed: W.triggers.some(b => b.trig.kind === "push" && !b.trig.once && touches(b, pos, box)), vel: [r.vx[j], r.vy[j], r.vz[j]], ground: !!r.on_ground[j], ducked: !!r.ducked[j],
+        base: [r.base_vx[j], r.base_vy[j], r.base_vz[j]], friction: frictionAt(r, j, M), old: r.buttons[j],
         stamina: stamina !== undefined ? stamina : staminaAt(r, k, dt), ...duckAt(r, k, dt) };
     }
     const s = S.doc && S.doc.start;  // from tick 0: the timeline's own start (when it's written in it)
     if (!s || typeof s !== "object" || !Array.isArray(s.origin)) return null;
     return { pos: s.origin.map(Number), vel: Array.isArray(s.velocity) ? s.velocity.map(Number) : [0, 0, 0], ground: s.on_ground !== false,
-      ducked: false, base: [0, 0, 0], friction: 1, old: 0, stamina: 0, trans: null, elapsed: 0 };
+      ducked: false, base: [0, 0, 0], pushed: false, moved: false, friction: 1, old: 0, stamina: 0, moving: false, elapsed: DUCK_TIMER };
   }
   // what changed since the prediction was made: the inputs (S.ver), the exact paths, the map, whether it's wanted
   const keyNow = simulate => [S.norm, S.ver, S.pv, S.run, W.ready, W.name, simulate];
