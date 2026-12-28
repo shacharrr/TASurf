@@ -10,14 +10,13 @@ timeline.json ──bake──▶ <name>.tas ──tas_run──▶ engine ─�
 
 * **The timeline** is the editable source. It stores intent (keyframes,
   ranges); yaw is unwrapped.
-* **The baker** (Python, and the same in Rust under `rust/`) is a pure function
+* **The baker** (`rust/src/bake.rs`) is a pure function
   from timeline to per-tick inputs. All interpolation lives there, and it has
-  unit tests. The same timeline always bakes to the same bytes, from either
-  back end.
+  unit tests. The same timeline always bakes to the same bytes.
 * **The plugin** is deliberately simple. It only does reset, playback,
   recording, comparison and drawing. It never interpolates, predicts or
   corrects anything.
-* **The engine is the simulator.** `tasurf/physics.py` reimplements the air
+* **The engine is the simulator.** `rust/src/physics.rs` reimplements the air
   movement equations only to sanity-check recorded runs; it never feeds
   anything back into a run.
 
@@ -60,7 +59,7 @@ filter lags where the turn changes). But runs are bit-identical, so once the
 game has played these inputs (the editor's preview after each edit) every
 yaw of the run is known: when the editor sends a run, preview or render it
 looks for a complete run CSV of this timeline with the same `baked_hash`
-(the preview first, then the newest run) and bakes `tasurf/camera.py`'s
+(the preview first, then the newest run) and bakes `rust/src/camera.rs`'s
 camera from its yaw column. That's a centred binomial average (weights
 C(48, 24 + k), σ ≈ 3.5 ticks) of the unwrapped yaw on the auto-strafe ranges (or
 the whole run, the timeline's `camera_smoothing`),
@@ -69,9 +68,8 @@ between jumps of more than 30° in a tick (teleports) on its own. The lines
 aren't hashed, so the file's hash, and which runs compare with it, are the
 same with them or without. Not for a recording's lead-in (you take over from
 the yaw played), and not for plugins older than 0.15 (they refuse unknown
-lines). `rust/src/camera.rs` and the page's `cameraRun` (the 3D view's eye
-and the light blue line on the yaw row) are the same rule; a Rust test pins
-its output to Python's.
+lines). The page's `cameraRun` (the 3D view's eye
+and the light blue line on the yaw row) is the same rule.
 
 ### Reset sequence
 
@@ -160,10 +158,10 @@ milestone.
   with the previous one, bit for bit (origin, velocity, base velocity,
   ground/duck state and processed inputs, every tick). It reports
   "bit-identical" or the first divergent tick and field.
-* Offline: `python -m tasurf verify --latest <name>` compares the two newest
+* Offline: `tasurf verify --latest <name>` compares the two newest
   CSVs byte for byte and then cell by cell. The `*_bits` columns make that
   exact.
-* `python -m tasurf check <csv>` re-predicts every free-flight air tick from
+* `tasurf check <csv>` re-predicts every free-flight air tick from
   the previous one with the Source SDK 2013 order (half gravity, CheckVelocity,
   AirAccelerate with the 30 u/s cap, move, other half of gravity). It also
   checks the perpendicular-strafe identity `new_speed = sqrt(speed² + 900)`.
@@ -192,16 +190,13 @@ that tick and plays from there. A checkpointed re-sim must be verified against
 a full run with `verify` before it's trusted. The CSV format doesn't change;
 runs are spliced as "rows 0..k from cache + new rows".
 
-### Two back ends
+### The back end
 
-The back end exists twice: the Python package `tasurf/` (the reference) and a Rust port in `rust/`,
-one module per Python module, built into a single native binary. They are meant to be interchangeable byte
-for byte, including error messages, so `rust/src/py.rs` reproduces the Python behaviour the outputs depend
-on: `repr` and `%`-style float formatting (correctly rounded, ties to even), `round`, `%` on floats,
-CPython 3.12's `math.hypot` (its own fused-multiply-add algorithm, not the C library's), `json.dumps`
-layout and escaping, and the messages `json.loads` gives for a broken file. `rust/parity.py` runs both on
-copies of the real timelines, recordings and run CSVs (plus ~70 broken timelines and ~350 editor API
-calls) and compares every output and every file written.
+One Rust library (`rust/src`) holds the baker, the checks and the editor's server; the command line and the desktop app
+both use it. It began as a port of a Python package, removed once its tests ran against the Rust code and
+both gave the same bytes for every output. `rust/src/py.rs` keeps what saved files and hashes depend on from then:
+Python's float formatting (correctly rounded, ties to even), `round`, `%` on floats, CPython 3.12's
+`math.hypot` (its own fused-multiply-add algorithm, not the C library's) and `json.dumps` layout and escaping.
 
 The desktop app (`rust/app/`, Tauri) is the same editor in a native window: it starts the Rust editor server
 inside its own process on 127.0.0.1:8768 and points the window's system web view (WebView2, WKWebView,
@@ -212,7 +207,7 @@ to `/__tasurf_close__`, which the app catches), and links, which the app opens i
 
 ### 3D view
 
-`tasurf/bspmap.py` (and `rust/src/bspmap.rs`, byte for byte the same) reads a map's `.bsp`. It takes the faces of
+`rust/src/bspmap.rs` reads a map's `.bsp`. It takes the faces of
 the world and of brush entities, shifted by the entity's origin, plus displacements. Tool faces (nodraw, sky,
 trigger, hint, skip) are dropped, and LZMA-compressed lumps are unpacked. The result is a flat binary triangle
 mesh served at `/api/map`. Every triangle is wound counter-clockwise seen from its surface's front, so the
@@ -228,7 +223,7 @@ screen-space derivatives, paths as screen-space ribbons, and everything else fro
 the editor shows it; nothing about runs depends on it.
 
 The textured look comes from a second block of data for the same vertices and triangles, `/api/maptex`
-(described at the top of `bspmap.py`): each vertex's position on its texture (from the face's texture
+(described at the top of `bspmap.rs`): each vertex's position on its texture (from the face's texture
 vectors) and on one lighting atlas, each triangle's material, the material names, and the atlas. The atlas
 packs every face's lightmap in rows, tallest first, each with a border of its edge luxels so filtering
 never reads a neighbour. The luxels stay as the map stores them (RGB with a shared exponent); the page turns
@@ -241,16 +236,14 @@ shared edges, by a factor of 50 to 6000 over the other three. Maps with only HDR
 offsets in the HDR copy of the faces (the plain one holds zeros), and maps compiled without lighting draw
 fullbright.
 
-Materials and textures come through `/api/mapfile`, which `tasurf/gamefiles.py` (and
-`rust/src/gamefiles.rs`) answers the way the game searches: the map's pakfile (a zip in the .bsp, stored or
+Materials and textures come through `/api/mapfile`, which `rust/src/gamefiles.rs` answers the way the game searches: the map's pakfile (a zip in the .bsp, stored or
 LZMA, the two kinds the game reads), then the search paths of CS:S's `gameinfo.txt` in order
 (`cstrike/custom/*`, the VPKs, the loose folders, `cstrike/download`). Only `materials/....vmt` and `.vtf`,
 and the props' `models/....mdl`, `.vvd` and `.vtx`, are served. The page parses the KeyValues materials itself (patch materials, DirectX 9 fallback blocks,
 `[$WIN32]` conditions, which are never quoted, so a quoted value such as `"[.1 .1 .1]"` stays a colour) and the textures (VTF 7.0 to 7.5; DXT1/3/5 go to the GPU as they are, the other
 formats are converted to RGBA). A material whose `%compile...` keys say the compiler drops it (trigger,
 clip, nodraw, sky, ...) isn't drawn: older compilers didn't always mark those faces. LZMA streams of a
-known size are read up to that size and no further, so both back ends accept them with or without an end
-marker (Python's liblzma rejects the marker in sized streams; lzma-rs stops at the size).
+known size are read up to that size and no further, with or without an end marker.
 
 The sky and the props come from `/api/mapprops` (`read_props`), as JSON: worldspawn's `skyname`, the
 `sky_camera`'s origin and scale (for a 3D skybox, not drawn yet), the models' paths and each prop's model,
@@ -267,7 +260,7 @@ is the six `skybox/<skyname><side>` materials on a cube round the eye, drawn fir
 the Quake tables the engine still uses (`rt` +x, `lf` -x, `bk` +y, `ft` -y), clamped at the edges; a side half
 as tall as it's wide covers the top half.
 
-Triggers come from `/api/maptrig` (`read_triggers`, format at the top of `bspmap.py`): every brush entity whose
+Triggers come from `/api/maptrig` (`read_triggers`, format at the top of `bspmap.rs`): every brush entity whose
 class starts with `trigger_`, plus the CS:S zones (`func_buyzone`, `func_bomb_target`, ...). Their shapes are
 built from their brushes, not their faces. Modern compilers flag trigger faces as never drawn, older ones keep
 them as ordinary faces, and either way the brushes are what the game's collision uses. A model's brushes are
@@ -280,15 +273,11 @@ had kept their faces unflagged, so they showed as solid walls. The page draws tr
 (no depth writes, both sides) with their edges as ribbons. It names the one under the mouse by casting a ray
 against the shown triggers' polygons (bounding boxes first).
 
-Checked on every installed map (85: surf, CS:S's own, test maps): `rust/parity.py` compares the mesh, the
-textured data, the triggers, the props and every material, texture and model file each map uses, byte for
-byte between the back ends.
-
 ### Browser editor (built)
 
-`python -m tasurf editor` serves a local page (127.0.0.1) over a small JSON API in `tasurf/editor.py`. The page
-edits a normalised view of the timeline (`editdoc.normalized`); edits are merged back into the JSON
-document (`apply_edits`), so start, settings and comments stay as written. Parsing stays in `timeline.py`.
+`tasurf editor` serves a local page (127.0.0.1) over a small JSON API in `rust/src/editor.rs`. The page
+edits a normalised view of the timeline (`normalized` in `editdoc.rs`); edits are merged back into the JSON
+document (`apply_edits`), so start, settings and comments stay as written. Parsing stays in `timeline.rs`.
 Communication with the game uses files only: the editor writes `requests/request.txt` atomically, and the
 plugin takes it every 0.25 s when idle, runs it and writes `requests/<id>.result`. No socket extension is
 needed. A newer request replaces an older one: the editor overwrites a preview the game hasn't taken yet,
@@ -383,14 +372,14 @@ code, then replaces the prediction with the exact path a second game instance pl
 TASurf does the same with the game's preview in place of that second instance: `editor_static/predict.js`
 predicts in the page with `rust/movement`, and the preview replaces it.
 
-* **Where it starts.** The page bakes the current inputs itself (the same interpolation as `interp.py`), and
+* **Where it starts.** The page bakes the current inputs itself (the same interpolation as `interp.rs`), and
   finds the first tick where they differ from what the newest exact path played (the fresh or stale
   preview, or the last run, whichever agrees longest; auto-strafe ticks compare only their keys). It starts
   from that path's exact state the tick before: position, velocity, ground, duck, base velocity, the
   buttons held, plus stamina and any duck under way, both rebuilt from the path's own jumps and duck
   presses. The run payload carries what that needs: the inputs played, base velocity and the movement
   settings from the run's header (`move`).
-* **The map.** `/api/mapclip` (`read_clip`, format at the top of `bspmap.py`) sends every brush of every
+* **The map.** `/api/mapclip` (`read_clip`, format at the top of `bspmap.rs`) sends every brush of every
   model with its planes, bevels included, and the entity lump. The page keeps the world's player-solid
   brushes (contents `MASK_PLAYERSOLID`) and the solid brush entities (by class, `func_brush` by its Solidity
   and StartDisabled), moved to their entity's origin, in 256-unit columns. `trigger_teleport` (to its
@@ -411,12 +400,12 @@ predicts in the page with `rust/movement`, and the preview replaces it.
   * **Teleports** keep the player's velocity.
 * **Checked against the game.** `Predict.replay(run, k, n)` (from the console) replays a run's own inputs
   from tick k and measures how far each tick ends from where the game put the player. `tests/predict.test.js`
-  does that for four recorded runs, cut down to the brushes round their paths by `tests/make_run_fixture.py`:
+  does that for four recorded runs, cut down to the brushes round their paths by `rust/bench/src/bin/cut_runs.rs`:
   every tick but one ends within 1/32 u of the game's, and each run played from its first tick stays within
   0.25 u to its end, 4,263 ticks for the longest. The movement rules behind that, and what is still wrong, are in
   `docs/research/movement-accuracy.md`.
 * **One copy.** The movement is the Rust crate `rust/movement`, which the page runs as WebAssembly (`movement.wasm`,
-  built by `rust/movement/build_wasm.py`); see `docs/research/one-movement-core.md`.
+  built by `rust/bench/src/bin/build_wasm.rs`); see `docs/research/one-movement-core.md`.
 * **Cost.** 2 to 3 µs a tick. The page works on it 6 ms a frame, nearest ticks first, and starts again
   whenever the inputs (`S.ver`), the paths or the map change, so a drag shows its effect while you drag.
 
@@ -447,7 +436,7 @@ dragging). On a side where the next keyframe is that far, the segment becomes a 
 its own slope: the one the curve already had there, so the part beyond is unchanged and joins without a
 corner. The dragged key gets the slope the curve had at it. On a side with keys in between, each key moves
 by the change times a smoothstep bell, which is flat at both ends. A key's own slope is part of the timeline
-format (`[tick, value, interp, slope]`). Both back ends read it, and their tick operations keep it. The
+format (`[tick, value, interp, slope]`). The back end reads it, and its tick operations keep it. The
 cubic segments between keys that give their slopes don't depend on other keys, so insert and delete no longer
 write them out tick by tick.
 

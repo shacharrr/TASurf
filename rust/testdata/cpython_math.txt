@@ -1,4 +1,4 @@
-# CPython 3.12.6 math results (bits of IEEE doubles), written by rust/parity.py --write-math-data:
+# CPython 3.12.6 math results (bits of IEEE doubles) that saved timelines and baked files depend on:
 # hypot X Y math.hypot(X, Y)   |   angle X Y math.degrees(math.atan2(Y, X)) math.radians(X)
 hypot 0xc0a3181c80000000 0x4090822a40000000 0x40a4cd4b1e12f050
 hypot 0x406f6591a0000000 0xc08d616ba0000000 0x408e693490947641

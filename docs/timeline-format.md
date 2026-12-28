@@ -2,7 +2,7 @@
 
 A timeline is a hand-edited JSON file describing a run: where it starts, which
 server settings it expects, the view angles over time, and which keys are held
-when. `python -m tasurf bake` turns it into the flat per-tick file the plugin
+when. `tasurf bake` turns it into the flat per-tick file the plugin
 plays (see [file-formats.md](file-formats.md)).
 
 Everything is in **ticks**. Tick 0 is the first command played after the reset.

@@ -1,4 +1,4 @@
-//! Read run CSVs written by the plugin and compare runs bit for bit (tasurf/runcsv.py).
+//! Read run CSVs written by the plugin and compare runs bit for bit.
 //!
 //! A run CSV has `# key value` header lines, one column-name line, then one row
 //! per tick. Float state columns are written both as decimals and as raw float32

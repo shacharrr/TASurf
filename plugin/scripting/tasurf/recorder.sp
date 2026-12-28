@@ -340,7 +340,7 @@ void Recording_TickLine(int i, char[] line, int maxlen)
 }
 
 // Baked file from the recorded inputs. @hash is FNV-1a 32 over the same lines
-// the baker's SHA-256 covers (see fnv1a32_hash in tasurf/bake.py).
+// the baker's SHA-256 covers (see fnv1a32_hash in rust/src/bake.rs).
 bool Recording_WriteBaked(const char[] path, char[] hash, int hashlen)
 {
 	ArrayList head = new ArrayList(ByteCountToCells(256));

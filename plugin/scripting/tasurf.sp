@@ -419,7 +419,7 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
 				angles[1] = autoYaw;  // auto-strafe: aimed from the velocity the engine has now
 			}
 			// what replays show: auto-strafe's camera (@view_yaw: the yaw a run of these inputs played,
-			// smoothed, see camera.py); not while recording, so you take over from the yaw played
+			// smoothed, see rust/src/camera.rs); not while recording, so you take over from the yaw played
 			float camYaw = ti.hasViewYaw && !g_Recording ? ti.viewYaw : angles[1];
 			// Turn the view with the replay: your camera when the run plays on you, and always the
 			// replay bot's eyes (what spectators, a render's first person view and its player model

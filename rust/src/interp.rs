@@ -1,10 +1,35 @@
-//! Keyframe interpolation for timeline tracks (tasurf/interp.py).
+//! Keyframe interpolation for timeline tracks (yaw, pitch).
 //!
-//! Values are plain floats in degrees. Yaw is unwrapped: 170 -> 190 turns 20 degrees
-//! through 180. Nothing here wraps angles except `wrap_degrees`, which the baker uses
-//! once. Each key's interp shapes the segment from that key to the next one. A key can
-//! say its slope (degrees per tick), which cubic segments at it use instead of the estimate,
-//! and for a joint segment its line's slope and its joint's width (see interp.py).
+//! Values are plain floats in degrees. Yaw is unwrapped: 170 -> 190 turns 20
+//! degrees through 180, and 170 -> -170 turns 340 degrees the other way. Nothing
+//! here wraps angles; that happens once, when the baker writes the per-tick file.
+//!
+//! Each key's `interp` describes the segment from that key to the next one:
+//!
+//!   hold    keep this key's value until the next key's tick
+//!   linear  straight line
+//!   smooth  ease in/out (smoothstep), zero slope at both ends
+//!   cubic   cubic Hermite through the keys; slopes come from the neighbouring
+//!           keys (non-uniform Catmull-Rom), so the curve is smooth across keys
+//!   joint   a straight line (a steady turn rate), and where two joint segments
+//!           meet, a rounded joint: over the ticks round the key the turn rate goes
+//!           from one line's to the next along a smoothstep, so the yaw has no
+//!           corner (and its rate none either). The curve goes exactly through every
+//!           key: the lines tilt a little so the joints meet the keys (see
+//!           joint_slopes).
+//!
+//! A key can also say its slope (degrees per tick): cubic segments that start or
+//! end at it then use that instead of the estimate (where a joint segment's line
+//! meets a cubic, the cubic takes the line's slope). The editor sets slopes so a
+//! curve it bends joins the rest without a corner. For a joint segment the slope is
+//! its line's, and a key can say its joint's width (ticks, half before it and half
+//! after; 0: a corner): edits that keep part of a curve exactly write both in, so
+//! that part no longer depends on the keys beyond. A joint key's slope counts only
+//! with its width: a slope alone there is one a smooth curve left, and the line is
+//! fitted (see said_slope).
+//!
+//! Before the first key the first value holds; after the last key the last value
+//! holds.
 
 use std::collections::HashMap;
 
@@ -66,7 +91,7 @@ pub fn wrap_degrees(angle: f64) -> f64 {
 }
 
 /// The slope a key says. A joint key's line counts only together with its joint's width, the two an edit writes
-/// in (interp.py's _said_slope): a slope alone there is one a smooth curve left, and the line is fitted.
+/// in (pin in editdoc.rs): a slope alone there is one a smooth curve left, and the line is fitted.
 fn said_slope(k: &Key) -> Option<f64> {
     if k.interp != Interp::Joint || k.joint.is_some() {
         k.slope
@@ -129,7 +154,7 @@ fn joint_segment(keys: &[Key], j: usize) -> bool {
     j + 1 < keys.len() && keys[j].interp == Interp::Joint
 }
 
-/// Half the width (ticks) of the joint at key i, 0 where there's none (interp.py's joint_half).
+/// Half the width (ticks) of the joint at key i, 0 where there's none.
 pub fn joint_half(keys: &[Key], i: usize) -> f64 {
     if i == 0 || i + 1 >= keys.len() || !joint_segment(keys, i - 1) {
         return 0.0;
@@ -156,7 +181,7 @@ fn line_out(keys: &[Key], j: usize, m: &HashMap<usize, f64>) -> f64 {
     }
 }
 
-/// The line's slope of each joint segment lo .. hi (interp.py's joint_slopes): the key's own, or fitted to the
+/// The line's slope of each joint segment lo .. hi: the key's own, or fitted to the
 /// neighbours' over JOINT_PASSES passes from the key-to-key slopes.
 pub fn joint_slopes(keys: &[Key], lo: usize, hi: usize) -> HashMap<usize, f64> {
     let last_seg = keys.len() as i64 - 2;

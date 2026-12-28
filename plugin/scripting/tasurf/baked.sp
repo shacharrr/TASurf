@@ -1,5 +1,5 @@
 // Baked timeline files (docs/file-formats.md). Same parsing rules as
-// read_baked() in tasurf/bake.py. tas_run re-reads the file every time, so a
+// read_baked() in rust/src/bake.rs. tas_run re-reads the file every time, so a
 // re-bake is picked up without tas_load.
 
 #define SEEN_ORIGIN         (1 << 0)
@@ -8,8 +8,8 @@
 #define SEEN_ORIGIN_BITS    (1 << 3)
 #define SEEN_ANGLES_BITS    (1 << 4)
 #define SEEN_VELOCITY_BITS  (1 << 5)
-#define VIEW_PITCH_PER_LINE 16  // values on one @view_pitch line (VIEW_PITCH_PER_LINE in bake.py)
-#define VIEW_YAW_PER_LINE 16    // and on one @view_yaw line (camera.py)
+#define VIEW_PITCH_PER_LINE 16  // values on one @view_pitch line (VIEW_PITCH_PER_LINE in bake.rs)
+#define VIEW_YAW_PER_LINE 16    // and on one @view_yaw line (camera.rs)
 
 bool g_HaveBaked;
 bool g_HasViewPitch;         // the file has @view_pitch lines: TickInput.viewPitch is what replays show

@@ -2,7 +2,7 @@
 //! Linux. The Rust back end (the same one `tasurf editor` runs) serves the editor
 //! page on 127.0.0.1 inside this process, and the window shows it. The page is the
 //! same file a browser gets (tasurf/editor_static/index.html); the app needs no
-//! Python and no browser.
+//! browser.
 //!
 //! It opens on the Setup page (rust/src/launch.rs behind it): where the game, SVR
 //! and the project are, which map and window size, and Launch (the game through SVR);

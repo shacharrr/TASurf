@@ -26,8 +26,11 @@ struct Server {
 }
 
 fn doc() -> Value {
-    with(&ops_doc(), json!({"length": 50, "yaw": {"keys": [[0, 90.0], [40, 120.0, "smooth"]]}, "pitch": {"keys": [[0, 0.0]]},
-                            "keys": [{"key": "W", "from": 0, "to": 10}, ["d", 12, 20]]}))
+    with(
+        &ops_doc(),
+        json!({"length": 50, "yaw": {"keys": [[0, 90.0], [40, 120.0, "smooth"]]}, "pitch": {"keys": [[0, 0.0]]},
+                            "keys": [{"key": "W", "from": 0, "to": 10}, ["d", 12, 20]]}),
+    )
 }
 
 impl Server {
@@ -207,7 +210,19 @@ fn runs_bake_the_auto_strafe_camera() {
     };
     let run = |doc: &Value| bake("/api/run", "ed", doc);
     assert_eq!(run(&strafing).view_yaw, None);
-    let rows = simulate(50, |t| 90.0 + if !(10.0..30.0).contains(&t) { 0.0 } else if t % 2.0 == 1.0 { 1.0 } else { -1.0 }, nothing);
+    let rows = simulate(
+        50,
+        |t| {
+            90.0 + if !(10.0..30.0).contains(&t) {
+                0.0
+            } else if t % 2.0 == 1.0 {
+                1.0
+            } else {
+                -1.0
+            }
+        },
+        nothing,
+    );
     s.write("runs/ed_001.csv", &run_csv(&rows, &[("name", "ed"), ("baked_hash", "0000000000000000")]));
     assert_eq!(run(&strafing).view_yaw, None, "other inputs");
     s.write("runs/ed.preview.csv", &run_csv(&rows, &[("name", "ed"), ("baked_hash", &hash)]));
@@ -247,7 +262,8 @@ fn an_older_plugin_is_told_to_update() {
 fn freezing_auto_strafe_plays_the_same_yaws() {
     let s = Server::new();
     let doc = with(&ops_doc(), json!({"strafe": [{"from": 40, "to": 70}]}));
-    let freeze = |tick: i64| s.post("/api/op", json!({"name": "ed", "doc": doc, "edits": edits_of(&doc), "op": {"op": "freeze", "tick": tick}}));
+    let freeze =
+        |tick: i64| s.post("/api/op", json!({"name": "ed", "doc": doc, "edits": edits_of(&doc), "op": {"op": "freeze", "tick": tick}}));
     assert!(freeze(50)["error"].as_str().unwrap().contains("preview first"));
     // what the game played: the timeline's yaw, and its own aim on the auto-strafe ticks, through 180
     let old = inputs(&doc);
@@ -272,15 +288,21 @@ fn recording_from_a_tick_asks_the_game_and_joins_what_it_recorded() {
 
     let mut rec = inputs(&doc)[..60].to_vec();
     rec.extend((60..130).map(|tick| tasurf::bake::TickInput { tick, yaw: 1.5, pitch: 0.0, forwardmove: 0.0, sidemove: 0.0, buttons: 0 }));
-    let mut lines = vec!["@format tasurf-baked 1".to_string(), "@name ed_from60".into(), "@map surf_test".into(), format!("@ticks {}", rec.len())];
-    lines.extend(["@start origin 0.000000 0.000000 0.000000", "@start angles 0.000000 90.000000 0.000000", tasurf::bake::COLUMNS].map(String::from));
+    let mut lines =
+        vec!["@format tasurf-baked 1".to_string(), "@name ed_from60".into(), "@map surf_test".into(), format!("@ticks {}", rec.len())];
+    lines.extend(
+        ["@start origin 0.000000 0.000000 0.000000", "@start angles 0.000000 90.000000 0.000000", tasurf::bake::COLUMNS].map(String::from),
+    );
     lines.extend(rec.iter().map(|t| {
         let moves = [t.yaw, t.pitch, t.forwardmove, t.sidemove].map(f32r).join(",");
         format!("{},{moves},{}", t.tick, t.buttons)
     }));
     lines.insert(2, format!("@hash {}", content_hash(&lines)));
     s.write("baked/ed_from60.tas", &(lines.join("\n") + "\n"));
-    let out = s.done("/api/op", json!({"name": "ed", "doc": doc, "edits": edits_of(&doc), "op": {"op": "splice", "recording": "ed_from60", "at": 60}}));
+    let out = s.done(
+        "/api/op",
+        json!({"name": "ed", "doc": doc, "edits": edits_of(&doc), "op": {"op": "splice", "recording": "ed_from60", "at": 60}}),
+    );
     assert!(out["message"].as_str().unwrap().contains("70 live tick(s), 130 in all (exact)"), "{}", out["message"]);
 }
 

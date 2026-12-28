@@ -32,12 +32,15 @@ fn exact(new: &[TickInput], old: &[TickInput]) {
 
 #[test]
 fn edits_keep_the_rest_of_the_file() {
-    let doc = with(&ops_doc(), json!({
-        "length": 50,
-        "yaw": {"default_interp": "linear", "keys": [[0, 90.0], [40, 120.0, "smooth"]]},
-        "pitch": {"keys": [[0, 0.0]]},
-        "keys": [{"_comment": "section"}, {"key": "W", "from": 0, "to": 10}, ["d", 12, 20]],
-    }));
+    let doc = with(
+        &ops_doc(),
+        json!({
+            "length": 50,
+            "yaw": {"default_interp": "linear", "keys": [[0, 90.0], [40, 120.0, "smooth"]]},
+            "pitch": {"keys": [[0, 0.0]]},
+            "keys": [{"_comment": "section"}, {"key": "W", "from": 0, "to": 10}, ["d", 12, 20]],
+        }),
+    );
     let mut norm = normalized(&parse(&doc));
     same_json(&norm["yaw"], json!([[0, 90, "linear"], [40, 120, "smooth"]]));
     same_json(&norm["keys"], json!([{"key": "forward", "from": 0, "to": 10}, {"key": "moveright", "from": 12, "to": 20}]));
@@ -86,7 +89,14 @@ fn settings_are_written_only_when_not_the_default() {
 fn curves() -> Vec<Value> {
     vec![
         ops_doc()["yaw"]["keys"].clone(),
-        json!([[5, 90.0, "cubic"], [20, 120.0, "linear"], [45, 100.0, "cubic"], [70, 160.0, "smooth"], [100, 150.0, "cubic"], [110, 140.0, "cubic"]]),
+        json!([
+            [5, 90.0, "cubic"],
+            [20, 120.0, "linear"],
+            [45, 100.0, "cubic"],
+            [70, 160.0, "smooth"],
+            [100, 150.0, "cubic"],
+            [110, 140.0, "cubic"]
+        ]),
         json!([[0, 90.0], [30, 120.0, "cubic", 0.75], [60, 100.0, "cubic", -0.5], [100, 150.0]]),
     ]
 }
@@ -112,7 +122,8 @@ fn inserting_repeats_a_tick_and_shifts_the_rest() {
     }
     let edits = edits_of(&ops_doc());
     why_not(&edits, json!({"op": "delete", "from": 0, "to": 120}));
-    assert!(why_not(&with(&edits, json!({"yaw": [[0, 1.0]]})), json!({"op": "insert", "at": 0, "count": 1})).contains("a key is [tick, value, interp]"));
+    assert!(why_not(&with(&edits, json!({"yaw": [[0, 1.0]]})), json!({"op": "insert", "at": 0, "count": 1}))
+        .contains("a key is [tick, value, interp]"));
 }
 
 #[test]
@@ -173,11 +184,16 @@ fn joints() -> Value {
 }
 
 fn curve(edits: &Value) -> Vec<f64> {
-    let keys: Vec<Key> = edits["yaw"].as_array().unwrap().iter().map(|k| Key {
-        slope: k.get(3).and_then(Value::as_f64),
-        joint: k.get(4).and_then(Value::as_f64),
-        ..Key::new(k[0].as_i64().unwrap(), k[1].as_f64().unwrap(), Interp::parse(k[2].as_str().unwrap()).unwrap())
-    }).collect();
+    let keys: Vec<Key> = edits["yaw"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| Key {
+            slope: k.get(3).and_then(Value::as_f64),
+            joint: k.get(4).and_then(Value::as_f64),
+            ..Key::new(k[0].as_i64().unwrap(), k[1].as_f64().unwrap(), Interp::parse(k[2].as_str().unwrap()).unwrap())
+        })
+        .collect();
     sample(&keys, edits["length"].as_i64().unwrap()).into_iter().map(f32).collect()
 }
 
@@ -279,8 +295,10 @@ fn a_turn_is_a_named_block_the_operations_carry_along() {
         (json!({"op": "insert", "at": 50, "count": 5}), json!([block(40, 50), block(55, 75)])),
         (json!({"op": "insert", "at": 70, "count": 5}), json!([block(40, 70)])),
         (json!({"op": "delete", "from": 60, "to": 80}), json!([block(40, 60)])),
-        (json!({"op": "turn", "from": 60, "to": 79, "rate": 2, "shape": "linear"}),
-         json!([block(40, 60), {"from": 60, "to": 80, "rate": 2, "shape": "linear"}])),
+        (
+            json!({"op": "turn", "from": 60, "to": 79, "rate": 2, "shape": "linear"}),
+            json!([block(40, 60), {"from": 60, "to": 80, "rate": 2, "shape": "linear"}]),
+        ),
         (json!({"op": "turn", "from": 30, "to": 49, "rate": 0, "shape": "auto"}), json!([block(50, 70)])),
     ] {
         same_json(&op(&new, change)["turns"], turns);
@@ -296,7 +314,8 @@ fn a_turn_is_a_named_block_the_operations_carry_along() {
 #[test]
 fn keys_set_by_hand_are_kept_with_the_timeline() {
     let edits = with(&edits_of(&ops_doc()), json!({"ad_by_hand": [{"from": 20, "to": 30}, {"from": 50, "to": 55}]}));
-    let messy = json!([{"from": 50, "to": 55}, {"from": 20, "to": 30}, {"from": 28, "to": 33}, {"from": 118, "to": 140}, {"from": 9, "to": 9}]);
+    let messy =
+        json!([{"from": 50, "to": 55}, {"from": 20, "to": 30}, {"from": 28, "to": 33}, {"from": 118, "to": 140}, {"from": 9, "to": 9}]);
     let doc = edited(&ops_doc(), &with(&edits, json!({ "ad_by_hand": messy })));
     let tidy = json!([{"from": 20, "to": 33}, {"from": 50, "to": 55}, {"from": 118, "to": 120}]);
     assert_eq!((&doc["ad_by_hand"], &normalized(&parse(&doc))["ad_by_hand"]), (&tidy, &tidy));
@@ -363,7 +382,13 @@ fn taken_over(old: &[TickInput]) -> Vec<TickInput> {
         let (left, x) = ((i / 10) % 2 == 0, i as f64);
         let forward = (40..45).contains(&i);
         let speed = if i < 50 { 400.0 } else { 250.0 };
-        let buttons = [(true, if left { IN_MOVELEFT } else { IN_MOVERIGHT }), (i > 30, IN_DUCK), (i == 5, IN_JUMP), ((20..24).contains(&i), 1 << 16), (forward, IN_FORWARD)];
+        let buttons = [
+            (true, if left { IN_MOVELEFT } else { IN_MOVERIGHT }),
+            (i > 30, IN_DUCK),
+            (i == 5, IN_JUMP),
+            ((20..24).contains(&i), 1 << 16),
+            (forward, IN_FORWARD),
+        ];
         TickInput {
             tick: 60 + i,
             yaw: f32(wrap_degrees(150.0 + 1.3 * x + 0.01 * x * x)),
@@ -401,23 +426,32 @@ fn recording_from_a_tick_keeps_what_was_before_and_is_exact_after() {
 #[test]
 fn a_recording_imports_exactly() {
     let mut yaw = 170.0; // through 180 and back, turn keys, W and S together, walking, a raw bit
-    let played: Vec<TickInput> = (0..300).map(|t| {
-        yaw += if t < 150 { 0.73 } else { -0.91 };
-        let (w, s, d) = ((10..120).contains(&t), (100..110).contains(&t), (130..200).contains(&t));
-        let buttons = [(w, IN_FORWARD), (s, IN_BACK), (d, IN_MOVERIGHT | IN_SPEED), (t % 7 == 0, IN_LEFT), (t == 50, 1 << 16)];
-        TickInput {
-            tick: t,
-            yaw: f32(wrap_degrees(yaw)),
-            pitch: f32(3.5 + 0.01 * t as f64),
-            forwardmove: if w && !s { 400.0 } else { 0.0 },
-            sidemove: if d { 208.0 } else { 0.0 },
-            buttons: buttons.iter().filter(|(held, _)| *held).map(|(_, bit)| bit).sum(),
-        }
-    }).collect();
+    let played: Vec<TickInput> = (0..300)
+        .map(|t| {
+            yaw += if t < 150 { 0.73 } else { -0.91 };
+            let (w, s, d) = ((10..120).contains(&t), (100..110).contains(&t), (130..200).contains(&t));
+            let buttons = [(w, IN_FORWARD), (s, IN_BACK), (d, IN_MOVERIGHT | IN_SPEED), (t % 7 == 0, IN_LEFT), (t == 50, 1 << 16)];
+            TickInput {
+                tick: t,
+                yaw: f32(wrap_degrees(yaw)),
+                pitch: f32(3.5 + 0.01 * t as f64),
+                forwardmove: if w && !s { 400.0 } else { 0.0 },
+                sidemove: if d { 208.0 } else { 0.0 },
+                buttons: buttons.iter().filter(|(held, _)| *held).map(|(_, bit)| bit).sum(),
+            }
+        })
+        .collect();
     let start = [
-        ("origin", "1.000000 2.000000 3.000000"), ("origin_bits", "3F800000 40000000 40400000"), ("angles", "0 0 0"),
-        ("angles_bits", "00000000 00000000 00000000"), ("velocity", "0 0 0"), ("velocity_bits", "00000000 00000000 00000000"),
-        ("on_ground", "yes"), ("ground_entity", "0"), ("stamina", "0.000000"), ("maxspeed", "260.000000"),
+        ("origin", "1.000000 2.000000 3.000000"),
+        ("origin_bits", "3F800000 40000000 40400000"),
+        ("angles", "0 0 0"),
+        ("angles_bits", "00000000 00000000 00000000"),
+        ("velocity", "0 0 0"),
+        ("velocity_bits", "00000000 00000000 00000000"),
+        ("on_ground", "yes"),
+        ("ground_entity", "0"),
+        ("stamina", "0.000000"),
+        ("maxspeed", "260.000000"),
     ];
     let recording = BakedFile {
         name: "rec".into(),

@@ -114,7 +114,7 @@ checking that replays reproduce real play.
 
 Example:
 ```bash
-python -m tasurf verify --latest surf_beginner_rec --count 3 --rows-only
+tasurf verify --latest surf_beginner_rec --count 3 --rows-only
 ```
 
 **Recording from a tick (segments).** In the editor, put the cursor where you want
@@ -152,7 +152,7 @@ game had them, plus the player's maxspeed (weapon dependent).
   `--count 3` to compare more, or pass CSV paths directly.
 
 ```bash
-python -m tasurf verify --latest example_surf
+tasurf verify --latest example_surf
 ```
 
 * **Physics sanity check:** this re-predicts every free-flight air tick with
@@ -161,7 +161,7 @@ python -m tasurf verify --latest example_surf
   `sqrt(speed² + 900)` perpendicular-strafe case.
 
 ```bash
-python -m tasurf check "C:/Program Files (x86)/Steam/steamapps/common/Counter-Strike Source/cstrike/addons/sourcemod/data/tasurf/runs/example_surf_001.csv"
+tasurf check "C:/Program Files (x86)/Steam/steamapps/common/Counter-Strike Source/cstrike/addons/sourcemod/data/tasurf/runs/example_surf_001.csv"
 ```
 
 ## Troubleshooting
@@ -214,23 +214,14 @@ docs/timeline-format.md     timeline JSON reference
 docs/file-formats.md        baked file, start file, run CSV and metadata formats
 docs/design.md              determinism model, reset sequence, known limits, later milestones
 timelines/example_surf.json example timeline for surf_beginner
-tasurf/                     Python package (stdlib only, Python 3.10+)
-  timeline.py               load + validate timelines
-  interp.py                 keyframe interpolation (hold / linear / smooth / cubic / joint)
-  bake.py                   timeline -> per-tick baked file (+ a reader with the plugin's rules)
-  runcsv.py                 read run CSVs, bit-exact comparison
-  physics.py                reference air-movement model for sanity checks
-  editdoc.py                editor edits, JSON layout, recording import
-  editor.py                 browser editor server (127.0.0.1)
-  editor_static/            the editor page (index.html), its 3D view (view3d.js) and prediction (predict.js, movement.wasm)
-  __main__.py               CLI: bake, verify, check, build-plugin, install, editor, import-recording
-tests/                      unittest suite (python -m unittest)
-rust/                       the same back end in Rust: one native binary, no Python needed
-  src/*.rs                  one module per Python one (py.rs: Python's number formatting, JSON and maths)
+tasurf/editor_static/       the editor page (index.html), its 3D view (view3d.js) and prediction (predict.js, movement.wasm)
+tests/                      the prediction against recorded runs (Node), and those runs cut small
+rust/                       the back end: baker, checks, editor server, command line
+  src/                      one module per job: timeline.rs, interp.rs, bake.rs, editdoc.rs, editor.rs, ...
+  tests/                    its tests, the plugin's sources against it, and the page's prediction
   movement/                 CS:S player movement, used by the app and, as WebAssembly, by the page
-  bench/                    compares ways to steer on the same ramps (docs/research/steering-benchmark.md)
-  parity.py                 runs Python and Rust side by side in a sandbox and compares every output
-  testdata/                 CPython math results the Rust tests check bit for bit
+  bench/                    compares ways to steer on the same ramps (docs/research/steering-benchmark.md); developer tools
+  testdata/                 math results saved files depend on, checked bit for bit
   app/                      the editor as a desktop app (Tauri): its own window, the back end inside
   app/installer.nsh         what the installer puts beside the program
 plugin/scripting/tasurf.sp  SourceMod plugin (+ tasurf/*.sp)
@@ -242,20 +233,29 @@ third_party/                SourceMod/Metamod packages, used for spcomp (git-ign
 
 ### Building from source
 
-You need Windows, Rust (https://rustup.rs) and, for the reference back end and its tests, Python 3.10 or newer (no
-packages). The plugin is compiled with SourceMod's `spcomp`: extract the SourceMod zip into `third_party\sourcemod\`
+You need Windows and Rust (https://rustup.rs). The plugin is compiled with SourceMod's `spcomp`: extract the SourceMod zip into `third_party\sourcemod\`
 in this repo as well as into the game.
+
+The command line is `tasurf`: build it, then run it as `rust\target\release\tasurf.exe` wherever this README says `tasurf`.
+
+```bash
+cargo build --release --manifest-path rust/Cargo.toml
+```
+
+It finds the TASurf folder from the current folder or its own location (set `TASURF_ROOT` to override) and reads
+`tasurf.local.json`, or `TASURF_CSTRIKE` and `TASURF_SPCOMP`. `tasurf editor` opens the editor in your browser; the page is
+read from `tasurf/editor_static/index.html`, with a copy built into the program if that file isn't there.
 
 1. `copy tasurf.local.example.json tasurf.local.json` and fix `cstrike_dir` (the desktop app's Setup page does
    this for you).
 2. Build the plugin, and install it into the game (the app's **Launch ▶** installs it too):
 
 ```bash
-python -m tasurf build-plugin
+tasurf build-plugin
 ```
 
 ```bash
-python -m tasurf install
+tasurf install
 ```
 
 **Launch options.** With the desktop app you don't need any: it starts the game itself (see **Desktop app**),
@@ -284,7 +284,7 @@ rust/target/release/tasurf-editor.exe surf_beginner_edit
   files.
 * Windows needs the WebView2 runtime, which Windows 11 has built in. On macOS and Linux the same code builds
   (Linux needs `webkit2gtk-4.1`; see https://v2.tauri.app/start/prerequisites/).
-* The icon is drawn by `rust/app/icons/make_icons.py` (needs Pillow).
+* The icon is drawn by `rust/app/icons/make_icons.py` (needs Python and Pillow).
 
 ### Installer
 
@@ -304,55 +304,18 @@ That gives `rust\target\release\bundle\nsis\TASurf_<version>_x64-setup.exe`. The
 plugin, session config), the editor page and the example timeline. They aren't Tauri resources, which would also
 be copied next to the program in `rust/target` on every build and make that folder look like a TASurf folder.
 
-### Rust back end
-
-`rust/` holds the whole back end (baker, checks, editor server, recording import) as a single native
-binary. It takes the same commands and options as `python -m tasurf` and writes the same bytes: baked files,
-saved timelines, run checks, editor answers and error messages. The Python package stays as the reference.
-
-Build it once (needs Rust from https://rustup.rs; Windows, macOS and Linux):
-
-```bash
-cargo build --release --manifest-path rust/Cargo.toml
-```
-
-Then use `rust\target\release\tasurf.exe` (or `rust/target/release/tasurf` on macOS/Linux) wherever this
-README says `python -m tasurf`, for example:
-
-```bash
-rust/target/release/tasurf.exe editor
-```
-
-It finds the TASurf folder from the current folder or its own location (set `TASURF_ROOT` to override) and
-reads `tasurf.local.json` and `TASURF_CSTRIKE` / `TASURF_SPCOMP` as the Python one does. The editor page is
-read from `tasurf/editor_static/index.html`, with a copy built into the binary if that file isn't there.
-
-To check the two back ends still agree (it copies the repo and the game's data folder into a temporary
-sandbox, so neither the game nor your timelines are touched):
-
-```bash
-python rust/parity.py
-```
-
-After changing `rust/movement`, rebuild the page's copy of it (once: `rustup target add wasm32-unknown-unknown`):
-
-```bash
-python rust/movement/build_wasm.py
-```
-
-The Rust unit tests:
-
-```bash
-cargo test --release --manifest-path rust/Cargo.toml -p tasurf -p tasurf-movement
-```
-
 ### Tests
 
 ```bash
-python -m unittest discover -s tests -t .
+cargo test --release --manifest-path rust/Cargo.toml -p tasurf -p tasurf-movement -p tasurf-bench
 ```
 
-For the Rust back end, see [Rust back end](#rust-back-end): `cargo test` and `python rust/parity.py`.
+They include the page's prediction against recorded runs, which needs [Node](https://nodejs.org) (without it that one is
+skipped). After changing `rust/movement`, rebuild the page's copy of it (once: `rustup target add wasm32-unknown-unknown`):
+
+```bash
+cargo run --release --manifest-path rust/Cargo.toml -p tasurf-bench --bin build_wasm
+```
 
 ## Licence
 

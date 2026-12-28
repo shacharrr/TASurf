@@ -1,4 +1,4 @@
-//! TASurf back end (tasurf/*.py in Rust): timeline parsing and baking, run CSVs and
+//! TASurf back end : timeline parsing and baking, run CSVs and
 //! checks, the editor's operations and its local server. Used by the command line
 //! (src/main.rs) and the desktop app (app/).
 
@@ -20,7 +20,7 @@ pub mod timeline;
 
 use std::path::Path;
 
-/// str(OSError) for a failed file operation, as Python prints it.
+/// What went wrong with a file, in the same words on every system.
 pub fn io_error(e: &std::io::Error, path: &Path) -> String {
     use std::io::ErrorKind::*;
     let shown = py::repr_str(&path.display().to_string());

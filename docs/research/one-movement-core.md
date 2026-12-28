@@ -25,10 +25,10 @@ copies it would show something other than what it found.
 * The crate has no dependencies, reads no clock and draws nothing.
 
 `movement.wasm` (139 KB) is committed, so running TASurf doesn't need the WebAssembly toolchain. A test fails when the
-crate's sources change without a rebuild (`python rust/movement/build_wasm.py`).
+crate's sources change without a rebuild (`cargo run -p tasurf-bench --bin build_wasm`).
 
-`physics.py` and `physics.rs` stay for now: the run checks and Best yaw use them. They go when the features built on them
-are replaced.
+`physics.rs` stays for now (`physics.py` went with the Python back end): the run checks and Best yaw use it. It goes
+when the features built on it are replaced.
 
 Sine and cosine come from the system in the app and from Rust's own library in the page, so the two can differ in the
 last digit. **[assumed]** too small to matter over a timeline; the game's preview has the last word either way.

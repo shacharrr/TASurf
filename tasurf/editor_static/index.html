@@ -619,9 +619,7 @@
       <div data-page="session" hidden>
         <div class="pagehead"><h2>Game &amp; folders</h2></div>
         <p class="hint">TASurf starts CS:S on the map you pick, through SVR for video, with SourceMod on for that session only.</p>
-        <div id="su_noapp" class="empty" hidden>Starting the game from here is part of the desktop app. In this browser editor, start
-          CS:S yourself: load a map in its console (<code>map name</code>), then join a team.</div>
-        <div id="su_form" class="session" hidden>
+        <div id="su_form" class="session">
           <span class="rgrp">Folders</span>
           <div class="prow"><span class="pl">Game</span><span class="pc"><input id="su_game" type="text" spellcheck="false"
             placeholder="Counter-Strike Source's folder"><button data-browse="su_game">Browse…</button></span></div>
@@ -701,8 +699,6 @@
     <header class="xhead"><h2>Export</h2><span class="muted">the run to video, with SVR</span></header>
     <div class="xbody">
       <section class="xsettings">
-        <div id="x_noapp" class="empty" hidden>Exporting to video is part of the desktop app: it starts the game through SVR, which
-          records it.</div>
         <div id="x_form" class="xsettings" style="padding: 0; overflow: visible">
       <span class="rgrp">Video</span>
       <div class="prow"><span class="pl">Format</span><span class="pc"><select id="r_encoder">
@@ -743,7 +739,7 @@
         <span class="field" title="Video after the last tick"><input id="r_tail" type="number" min="0" max="10" step="0.1"><span class="u">s after</span></span></span></div>
         </div>
       </section>
-      <section class="xpreview" id="xpreview" hidden>
+      <section class="xpreview" id="xpreview">
         <div class="pvstage" id="pvstage"><div class="pvframe" id="pvframe"><canvas id="pvcanvas"></canvas><div id="pvmsg"></div></div></div>
         <div class="pvbar">
           <button id="pvplay" title="Play the preview at the game's speed"><i data-ic="play"></i></button>
@@ -1219,7 +1215,7 @@ function playedAt(t) {
   const r = p ? p.ref : pvCurrent() ? S.pv : S.run && S.run.hash && S.run.hash === S.hash ? S.run : same(S.pv) ? S.pv : same(S.run) ? S.run : null;
   return r && r.yaw && r.side && t < r.yaw.length ? { yaw: r.yaw[t], side: r.side[t], buttons: r.buttons[t] } : null;
 }
-// The camera replays show (tasurf/camera.py, the same rule). Auto-strafe plays the most speed and looks along the
+// The camera replays show (rust/src/camera.rs, the same rule). Auto-strafe plays the most speed and looks along the
 // velocity, so on a straight range the yaw zigzags, atan(30/speed) a tick; the run plays that as it is. Once the game has
 // played these inputs (the preview after an edit), the editor bakes that path's yaw smoothed with the ticks either side
 // of each (a binomial average, CAM.half ticks each way, about 3.5 wide: no lag, no corners) on the auto-strafe ranges,
@@ -1309,9 +1305,9 @@ function showErrors() {
   el.textContent = items.join("\n");
 }
 
-// ---------------------------------------------------------------- interpolation (same as tasurf/interp.py)
+// ---------------------------------------------------------------- interpolation (same as rust/src/interp.rs)
 // joint: straight lines (a steady turn rate) with rounded joints at the keys, through every key exactly; each line
-// fitted to its neighbours' so the joints meet them without a kink (interp.py's joint_* functions, the same numbers)
+// fitted to its neighbours' so the joints meet them without a kink (interp.rs's joint_* functions, the same numbers)
 const JOINT_PASSES = 6, REACH = 3 / 16;
 const jointSeg = (keys, j) => j >= 0 && j < keys.length - 1 && keys[j][2] === "joint";
 const keySlope = k => (k[3] !== undefined && k[3] !== null ? k[3] : null);
@@ -4220,21 +4216,17 @@ $("lookdlg").querySelector("form").addEventListener("submit", e => {
 
 // ---------------------------------------------------------------- the Export page: the run to video (the desktop app, with SVR)
 // The back end keeps SVR's recording options and writes them as SVR's profile; a render is a run request the
-// plugin plays with you watching the bot in first person (render.rs, render.sp). Where the back end doesn't render
-// (the Python editor: no /api/render), the page says so.
+// plugin plays with you watching the bot in first person (render.rs, render.sp).
 const RENDER = { st: null, poll: null, ready: false };
 const hexOf = rgba => "#" + rgba.split(" ").slice(0, 3).map(n => (+n).toString(16).padStart(2, "0")).join("");
 const rgbaOf = (hex, old) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(" ") + " " + ((old || "").split(" ")[3] || "255");
-async function exportInit() {  // once: the choices, and whether this back end renders at all
+async function exportInit() {  // once: the choices
   try {
-    const r = await fetch("/api/render");
-    if (!r.ok) throw new Error("no rendering here");
-    RENDER.st = await r.json(); RENDER.ready = true;
+    RENDER.st = await api("/api/render"); RENDER.ready = true;
     const fill = (id, list) => { $(id).innerHTML = list.map(v => `<option>${v}</option>`).join(""); };
     fill("r_preset", RENDER.st.choices.preset); fill("r_velo_weight", RENDER.st.choices.velo_weight); fill("r_velo_style", RENDER.st.choices.velo_style);
-  } catch (e) { RENDER.ready = false; }
-  $("x_noapp").hidden = RENDER.ready; $("x_form").hidden = !RENDER.ready; $("rgo").disabled = !RENDER.ready;
-  $("xpreview").hidden = !RENDER.ready;
+    $("rgo").disabled = false;
+  } catch (e) { status(e.message, "bad"); }
 }
 async function renderFonts() {
   if (RENDER.fonts) return;
@@ -4464,9 +4456,8 @@ exportInit();
 
 // ---------------------------------------------------------------- the Setup page's game & folders (the desktop app)
 // Where the game, SVR and the project are, the map and the game window, and Launch (rust/src/launch.rs): the game
-// through SVR's launcher, SourceMod on for that session only. The Python editor has no such routes: then the page
-// says to start the game by hand.
-const SETUP = { st: null, app: false, poll: null, busy: false };
+// through SVR's launcher, SourceMod on for that session only.
+const SETUP = { st: null, poll: null, busy: false };
 const linkify = t => esc(t).replace(/https?:\/\/[^\s)]+/g, u => `<a href="${u}" target="_blank">${u}</a>`);
 function screenSize() { return [Math.round(screen.width * devicePixelRatio), Math.round(screen.height * devicePixelRatio)]; }
 function presetOf(w, h) {
@@ -4480,8 +4471,6 @@ async function setupStatus() {
 }
 async function setupRefresh() {
   const st = await setupStatus();
-  SETUP.app = !!st;
-  $("su_noapp").hidden = SETUP.app; $("su_form").hidden = !SETUP.app;
   if (st) setupFill(st);
 }
 function setupFill(st) {
@@ -4735,8 +4724,7 @@ function gameChipOf(g, stopped) {
   if (stopped || !g) return { dot: "bad", text: "Editor server stopped", tip: "The editor's server isn't answering: restart TASurf" };
   const want = S.norm && S.norm.map;
   if (!g.ok) {
-    const running = SETUP.st && SETUP.st.game_running;
-    return SETUP.app && !running ? { dot: "bad", text: "Game not running", tip: g.detail || "", act: "start", actText: "Start…" }
+    return SETUP.st && !SETUP.st.game_running ? { dot: "bad", text: "Game not running", tip: g.detail || "", act: "start", actText: "Start…" }
       : { dot: "warn", text: "Game not responding", tip: g.detail || "" };
   }
   if (g.state && g.state !== "idle") return { dot: "busy", text: GAME_BUSY[g.state] || "Game busy", tip: g.detail || "" };
@@ -4787,7 +4775,7 @@ async function startEditor() {
   const want = decodeURIComponent(location.hash.slice(1));
   if (want && r.timelines.includes(want)) { await openTimeline(want); booted(); return; }
   const st = await setupStatus();
-  SETUP.app = !!st;
+  SETUP.st = st;
   await openMenu(st && !st.game_running ? "session" : r.timelines.length ? "open" : "new");
   booted();
 }

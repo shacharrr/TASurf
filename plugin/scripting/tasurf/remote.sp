@@ -1,4 +1,4 @@
-// Run requests from the browser editor (python -m tasurf editor).
+// Run requests from the browser editor (tasurf editor).
 //
 // The editor writes data/tasurf/requests/request.txt (atomically, by rename):
 //   id <request id>

@@ -1,4 +1,4 @@
-//! Browser editor: tasurf editor [timeline] (tasurf/editor.py).
+//! Browser editor: tasurf editor [timeline].
 //!
 //! A small local web server (127.0.0.1 only) serving editor_static/index.html and
 //! a JSON API. Timelines are read from and saved to timelines/. "Run" saves, bakes,
@@ -35,20 +35,19 @@ use crate::timeline::{name_ok, parse_start, parse_timeline, Res, StartState, Tim
 const BUSY: &str = "the game hasn't picked up the previous run request yet (it needs a map loaded, the replay bot \
                     ready, and no run playing); try again in a moment";
 const NO_GAME: &str = "cstrike_dir is not set in tasurf.local.json, so the editor can't reach the game";
-const VIEW_PITCH_PLUGIN: [i64; 2] = [0, 9];
+const VIEW_PITCH_PLUGIN: [i64; 2] = [0, 9]; // the first that plays @view_pitch lines (older ones refuse the file)
 const STRAIGHT_PLUGIN: [i64; 2] = [0, 11]; // the first that plays straight auto-strafe (@strafe with a heading)
 const AUTOBHOP_PLUGIN: [i64; 2] = [0, 12]; // the first that plays auto bhop (@autobhop, baked version 4)
 const SWING_PLUGIN: [i64; 2] = [0, 13]; // the first that plays a straight range's swing (baked version 5)
 const THUMB_POINTS: usize = 240; // at most, along a timeline's path on the start screen (Editor::thumb)
 const VIEW_YAW_PLUGIN: [i64; 2] = [0, 15]; // the first that shows @view_yaw lines (older ones refuse the file, so they get none)
-const RENDER_PLUGIN: [i64; 2] = [0, 10]; // the first plugin that renders (render.sp) // the first plugin that plays @view_pitch lines (older ones refuse the file)
+const RENDER_PLUGIN: [i64; 2] = [0, 10]; // the first that renders (render.sp)
 const INDEX_FALLBACK: &str = include_str!("../../tasurf/editor_static/index.html");
 const VIEW3D_FALLBACK: &str = include_str!("../../tasurf/editor_static/view3d.js"); // 3D view
 const PREDICT_FALLBACK: &str = include_str!("../../tasurf/editor_static/predict.js"); // the instant prediction
 const MOVEMENT_FALLBACK: &[u8] = include_bytes!("../../tasurf/editor_static/movement.wasm"); // what it computes with
 
-/// An API failure answered with 400 and {"error": ...} (Python: an exception
-/// the request handler caught).
+/// An API failure answered with 400 and {"error": ...}.
 pub type Api<T> = Result<T, String>;
 
 fn tl_err(e: TlError) -> String {
@@ -900,50 +899,22 @@ impl Editor {
         self.send_request(&tl, &format!("{}.preview", tl.name), "preview")
     }
 
-    /// Why the game's plugin can't play this timeline: one with a view pitch needs 0.9 or
-    /// later. None when it can, or when the game hasn't said which version it runs.
+    /// Why the game's plugin can't play this timeline, when it uses something newer than the plugin. None when it can
+    /// play it, or when the game hasn't said which version it runs.
     fn plugin_too_old(&self, tl: &Timeline) -> Option<String> {
-        let straight = tl.strafe.iter().any(|r| r.heading.is_some());
-        let swing = tl.strafe.iter().any(|r| r.swing.is_some());
-        if tl.view_pitch.is_none() && !straight && !tl.autobhop {
-            return None;
-        }
+        let needs = [
+            (tl.strafe.iter().any(|r| r.swing.is_some()), SWING_PLUGIN, "a straight auto-strafe's swing"),
+            (tl.autobhop, AUTOBHOP_PLUGIN, "auto bhop"),
+            (tl.strafe.iter().any(|r| r.heading.is_some()), STRAIGHT_PLUGIN, "straight auto-strafe"),
+            (tl.view_pitch.is_some(), VIEW_PITCH_PLUGIN, "a view pitch"),
+        ];
         let version = self.game_status().get("version").and_then(Value::as_str).unwrap_or("").to_string();
-        let mut have = Vec::new();
-        for part in version.split('.').take(2) {
-            have.push(py::parse_int(part).ok()?);
-        }
-        if swing && have < SWING_PLUGIN.to_vec() {
-            return Some(format!(
-                "the game's TASurf plugin is {}, which can't play a straight auto-strafe's swing (0.13 can): build and \
-                 install it again (python -m tasurf build-plugin, then install; the desktop app's Launch does both), then type  \
-                 sm plugins reload tasurf  in the game",
-                version
-            ));
-        }
-        if tl.autobhop && have < AUTOBHOP_PLUGIN.to_vec() {
-            return Some(format!(
-                "the game's TASurf plugin is {}, which can't play auto bhop (0.12 can): build and install it again \
-                 (python -m tasurf build-plugin, then install; the desktop app's Launch does both), then type  sm plugins \
-                 reload tasurf  in the game",
-                version
-            ));
-        }
-        if straight && have < STRAIGHT_PLUGIN.to_vec() {
-            return Some(format!(
-                "the game's TASurf plugin is {}, which can't play straight auto-strafe (0.11 can): build and install it \
-                 again (python -m tasurf build-plugin, then install; the desktop app's Launch does both), then type  sm \
-                 plugins reload tasurf  in the game",
-                version
-            ));
-        }
-        if tl.view_pitch.is_none() || have >= VIEW_PITCH_PLUGIN.to_vec() {
-            return None;
-        }
+        let have = version.split('.').take(2).map(|part| py::parse_int(part).ok()).collect::<Option<Vec<i64>>>()?;
+        let (_, [major, minor], what) = needs.into_iter().find(|(used, first, _)| *used && have < first.to_vec())?;
         Some(format!(
-            "the game's TASurf plugin is {}, which can't play a view pitch (0.9 can): build and install it again \
-             (python -m tasurf build-plugin, then install), then type  sm plugins reload tasurf  in the game",
-            version
+            "the game's TASurf plugin is {version}, which can't play {what} ({major}.{minor} can): build and install it again \
+             (tasurf build-plugin, then tasurf install; the desktop app's Launch does both), then type  sm plugins reload tasurf  \
+             in the game"
         ))
     }
 
@@ -1371,7 +1342,7 @@ fn glob_stems(dir: &Path, ext: &str) -> Vec<String> {
     glob_files(dir, ext).iter().map(|p| stem(p)).collect()
 }
 
-/// A start file: its JSON and the parsed start (errors as Python words them).
+/// A start file: its JSON and the parsed start .
 fn read_start(path: &Path) -> Result<(Value, StartState), String> {
     let text = std::fs::read_to_string(path).map_err(|e| crate::io_error(&e, path))?;
     let obj = py::loads(&text)?;
@@ -1381,7 +1352,7 @@ fn read_start(path: &Path) -> Result<(Value, StartState), String> {
 }
 
 /// The settings the player moves with in this run (from its header), or null when it lacks some.
-fn move_settings(run: &RunCsv) -> Value {
+pub fn move_settings(run: &RunCsv) -> Value {
     let inner = || -> Result<Value, String> {
         let (p, _) = params_from_run(run)?;
         let mut m = Map::new();

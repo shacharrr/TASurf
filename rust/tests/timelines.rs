@@ -310,12 +310,22 @@ fn a_recording_is_read_to_the_bit() {
     // small angles need more than 6 decimals: the bits columns carry them
     let sent = [(0.000123, -1.5e-05, 400.0, 0.0, 8), (89.12001037597656, 21.29598045, 0.0, -400.0, 512 | 2)];
     let mut lines: Vec<String> = [
-        "@format tasurf-baked 1", "@name surf_test_rec", "@map surf_test", "@ticks 2", "@setting tickrate 66.6667",
-        "@start origin 1.000000 2.000000 3.000000", "@start origin_bits 3F800000 40000000 40400000",
-        "@start angles 4.312500 89.120010 0.000000", "@start angles_bits 408A0000 42B23D72 00000000",
-        "@start velocity 0.000000 0.000000 0.000000", "@start on_ground yes", "@start maxspeed 260.000000",
+        "@format tasurf-baked 1",
+        "@name surf_test_rec",
+        "@map surf_test",
+        "@ticks 2",
+        "@setting tickrate 66.6667",
+        "@start origin 1.000000 2.000000 3.000000",
+        "@start origin_bits 3F800000 40000000 40400000",
+        "@start angles 4.312500 89.120010 0.000000",
+        "@start angles_bits 408A0000 42B23D72 00000000",
+        "@start velocity 0.000000 0.000000 0.000000",
+        "@start on_ground yes",
+        "@start maxspeed 260.000000",
         "tick,yaw,pitch,forwardmove,sidemove,buttons,yaw_bits,pitch_bits,forwardmove_bits,sidemove_bits",
-    ].map(String::from).to_vec();
+    ]
+    .map(String::from)
+    .to_vec();
     for (i, (y, p, f, s, b)) in sent.iter().enumerate() {
         lines.push(format!("{i},{y:.6},{p:.6},{f:.6},{s:.6},{b},{}", [y, p, f, s].map(|x| float_to_bits(*x)).join(",")));
     }
@@ -338,12 +348,24 @@ fn a_recording_is_read_to_the_bit() {
 fn auto_strafe_ranges_bake_to_the_oldest_version_that_plays_them() {
     let strafe = |ranges: Value| with(&ops_doc(), json!({ "strafe": ranges }));
     for (ranges, version, lines, read) in [
-        (json!([{"from": 40, "to": 70}, [80, 90, 3.5]]), 2, "@strafe 40 70 0.000000\n@strafe 80 90 3.500000\n",
-         vec![(40, 70, 0.0, None, None), (80, 90, 3.5, None, None)]),
-        (json!([{"from": 40, "to": 70, "heading": 87.5}, [80, 90, 3.5]]), 3, "@strafe 40 70 0.000000 87.500000\n@strafe 80 90 3.500000\n",
-         vec![(40, 70, 0.0, Some(87.5), None), (80, 90, 3.5, None, None)]),
-        (json!([{"from": 40, "to": 70, "heading": 87.5, "swing": 6}]), 5, "@strafe 40 70 0.000000 87.500000 6.000000\n",
-         vec![(40, 70, 0.0, Some(87.5), Some(6.0))]),
+        (
+            json!([{"from": 40, "to": 70}, [80, 90, 3.5]]),
+            2,
+            "@strafe 40 70 0.000000\n@strafe 80 90 3.500000\n",
+            vec![(40, 70, 0.0, None, None), (80, 90, 3.5, None, None)],
+        ),
+        (
+            json!([{"from": 40, "to": 70, "heading": 87.5}, [80, 90, 3.5]]),
+            3,
+            "@strafe 40 70 0.000000 87.500000\n@strafe 80 90 3.500000\n",
+            vec![(40, 70, 0.0, Some(87.5), None), (80, 90, 3.5, None, None)],
+        ),
+        (
+            json!([{"from": 40, "to": 70, "heading": 87.5, "swing": 6}]),
+            5,
+            "@strafe 40 70 0.000000 87.500000 6.000000\n",
+            vec![(40, 70, 0.0, Some(87.5), Some(6.0))],
+        ),
     ] {
         let text = baked(&strafe(ranges));
         assert!(text.contains(&format!("@format tasurf-baked {version}\n")) && text.contains(lines), "{text}");
@@ -441,7 +463,18 @@ fn a_view_pitch_follows_the_rules_of_a_track() {
 
 /// Auto-strafe's yaw: `way(t)` with ±1 degree of zigzag from `from` to `to`.
 fn zigzag(n: usize, from: usize, to: usize, way: impl Fn(f64) -> f64) -> Vec<f64> {
-    (0..n).map(|t| way(t as f64) + if !(from..to).contains(&t) { 0.0 } else if t % 2 == 1 { 1.0 } else { -1.0 }).collect()
+    (0..n)
+        .map(|t| {
+            way(t as f64)
+                + if !(from..to).contains(&t) {
+                    0.0
+                } else if t % 2 == 1 {
+                    1.0
+                } else {
+                    -1.0
+                }
+        })
+        .collect()
 }
 
 #[test]

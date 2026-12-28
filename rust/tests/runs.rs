@@ -79,7 +79,13 @@ fn the_best_yaw_beats_every_other() {
     near(best_yaw(500.0, 0.0, 0.0, 400.0, &SURF, 725.0).unwrap().0, 720.0, 1e-6);
     assert!(best_yaw(500.0, 0.0, 0.0, 0.0, &SURF, 0.0).is_none());
     for p in [SURF, AirParams { airaccelerate: 5.0, ..SURF }] {
-        for (vx, vy, f, s) in [(500.0, 0.0, 0.0, 400.0), (-300.0, 800.0, 0.0, -400.0), (900.0, -120.0, 400.0, 400.0), (40.0, 10.0, 400.0, 0.0), (1200.0, 1200.0, -400.0, 400.0)] {
+        for (vx, vy, f, s) in [
+            (500.0, 0.0, 0.0, 400.0),
+            (-300.0, 800.0, 0.0, -400.0),
+            (900.0, -120.0, 400.0, 400.0),
+            (40.0, 10.0, 400.0, 0.0),
+            (1200.0, 1200.0, -400.0, 400.0),
+        ] {
             let best = best_yaw(vx, vy, f, s, &p, 0.0).unwrap().1;
             let tried = (-18000..18000).map(|a| speed_after_air_accel(vx, vy, a as f64 / 100.0, f, s, &p)).fold(0.0, f64::max);
             assert!(best >= tried - 1e-7, "{vx} {vy} {f} {s}: {best} {tried}");

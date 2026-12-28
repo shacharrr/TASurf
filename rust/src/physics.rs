@@ -1,5 +1,5 @@
 //! Reference air-movement model (Source SDK 2013 gamemovement) for sanity checks
-//! (tasurf/physics.py). This never drives the simulation; the game engine is the
+//! This never drives the simulation; the game engine is the
 //! ground truth. It re-predicts each recorded airborne tick from the previous one:
 //!
 //!   1. half gravity:      vz -= 0.5 * g * dt            (StartGravity)
@@ -18,7 +18,7 @@ use crate::runcsv::RunCsv;
 
 pub const AIR_SPEED_CAP: f64 = 30.0;
 
-/// Python's min(a, b) and max(a, b): the first argument unless the second is strictly smaller/larger.
+/// min(a, b) and max(a, b): the first argument unless the second is strictly smaller/larger.
 pub fn pmin(a: f64, b: f64) -> f64 {
     if b < a {
         b
@@ -189,7 +189,7 @@ impl CheckReport {
     }
 }
 
-/// A missing header is a KeyError in Python; this is its str().
+/// The message for a missing header.
 pub fn header_float(run: &RunCsv, key: &str) -> Result<f64, String> {
     let v = run.get(key).ok_or_else(|| {
         py::repr_str(&format!("run CSV header has no {}; was it written by the TASurf plugin?", py::repr_str(key)))
@@ -335,7 +335,7 @@ pub fn speed_after_air_accel(vx: f64, vy: f64, yaw: f64, fmove: f64, smove: f64,
     py::hypot(nx, ny)
 }
 
-/// Python's tuple comparison a < b for (float, float, float).
+/// Whether a comes before b, by the first number that differs.
 fn tuple_lt(a: (f64, f64, f64), b: (f64, f64, f64)) -> bool {
     if a.0 != b.0 {
         return a.0 < b.0;

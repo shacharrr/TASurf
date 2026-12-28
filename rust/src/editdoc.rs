@@ -1,5 +1,5 @@
 //! Timelines as editable structure (for the browser editor), and importing
-//! recordings as timelines (tasurf/editdoc.py).
+//! recordings as timelines.
 //!
 //! The editor works on a normalised view of a timeline: yaw/pitch/view_pitch keys as
 //! [tick, value, interp] and key ranges as {"key", "from", "to"[, "value"]} with
@@ -24,7 +24,7 @@ use crate::timeline::{err, is_comment, parse_timeline, Res, Timeline, TlError};
 pub const MAX_TICKS: i64 = 1_000_000;
 
 // --------------------------------------------------------------------------
-// Python-like access to loosely typed JSON from the browser
+// access to loosely typed JSON from the browser
 
 /// `d[key]`: a missing key is a KeyError, whose str() is the quoted key.
 pub fn need<'a>(d: &'a Map<String, Value>, key: &str) -> Res<&'a Value> {
@@ -92,7 +92,7 @@ fn cmpv(v: Option<&Value>) -> f64 {
     }
 }
 
-/// Python `==` for JSON values (1 == 1.0, None == missing).
+/// Whether two JSON values are equal (1 == 1.0, null == missing).
 fn py_eq(a: Option<&Value>, b: Option<&Value>) -> bool {
     let a = a.filter(|v| !v.is_null());
     let b = b.filter(|v| !v.is_null());
@@ -278,7 +278,7 @@ enum Side {
     Both,
 }
 
-/// Whether a key says a slope that counts (a joint key's only with its joint's width: interp.py's _said_slope).
+/// Whether a key says a slope that counts (a joint key's only with its joint's width: said_slope in interp.rs).
 fn own_slope(k: &TK) -> bool {
     k.slope.is_some() && (k.interp != "joint" || k.joint.is_some())
 }
@@ -297,7 +297,7 @@ fn pin(keys: &[TK], tick: Option<i64>, side: Side, source: &[TK]) -> Res<Vec<TK>
     pin_with(keys, tick, side, source, false)
 }
 
-/// pin; corner (Before, for Insert): a cut at a key with a joint leaves no joint there (editdoc.py's _joint_pin).
+/// pin; corner (Before, for Insert): a cut at a key with a joint leaves no joint there, for joint_pin.
 fn pin_with(keys: &[TK], tick: Option<i64>, side: Side, source: &[TK], corner: bool) -> Res<Vec<TK>> {
     let mut keys: Vec<TK> = keys.to_vec();
     let tick = match tick {
@@ -419,9 +419,17 @@ fn joint_cut_at(src: &[Key], tick: i64) -> bool {
     false
 }
 
-/// pin where the cut is in a joint segment of src, or at a key one leaves from (editdoc.py's _joint_pin): the
-/// keys it needs, and if any of the cut segment's ticks would reach the game as a different float32, its kept ticks
-/// written out instead.
+/// pin where the cut is in a joint segment of src (or at a key one leaves from). The joint segments on the
+/// kept side near the cut say their line and their joints' widths, as src has them, so keys beyond can't move
+/// them. Keys there keep their kind; the keys a cut adds are joints of width 0 (corners). Before: a cut at a key
+/// keeps its joint (the line leaving it written in); a cut inside a segment gets a key there (inside the joint at
+/// its end: a key where the straight part ends, and the joint's ticks up to the cut written out). After: the ticks
+/// of the joint at the segment's start that are kept are written out, and the next key starts the line on (its slope
+/// written in, without a joint). corner (Before, for Insert): a cut at a key with a joint leaves no joint there; the
+/// joint's ticks before it are written out, as for a cut in the joint at a segment's end, and the key is a corner.
+///
+/// Cutting a segment's straight part makes it run between other ends, which can move its values in the last bits: if
+/// any of the segment's ticks would reach the game as a different float32, its kept ticks are written out instead.
 fn joint_pin(keys: Vec<TK>, tick: i64, side: Side, src: &[Key], corner: bool) -> Vec<TK> {
     let out = joint_cut(&keys, tick, side, src, false, corner);
     let seg = (0..src.len() - 1).find(|&i| src[i].tick <= tick && tick < src[i + 1].tick).unwrap_or(0);
@@ -442,7 +450,7 @@ fn joint_pin(keys: Vec<TK>, tick: i64, side: Side, src: &[Key], corner: bool) ->
     out
 }
 
-/// joint_pin's keys; spell: the kept ticks of the cut segment written out (editdoc.py's _joint_cut).
+/// joint_pin's keys; spell: the kept ticks of the cut segment written out.
 fn joint_cut(keys: &[TK], tick: i64, side: Side, src: &[Key], spell: bool, corner: bool) -> Vec<TK> {
     let mut by_tick: BTreeMap<i64, TK> = keys.iter().map(|k| (k.tick, k.clone())).collect();
     let n = src.len() as i64;
@@ -656,7 +664,7 @@ pub fn normalized(tl: &Timeline) -> Value {
     Value::Object(m)
 }
 
-/// Python's sort of raw values: numbers by value, strings by code point.
+/// The order of raw values: numbers by value, strings by code point.
 fn cmp_raw(a: &Value, b: &Value) -> Ordering {
     match (a, b) {
         (Value::String(x), Value::String(y)) => x.cmp(y),

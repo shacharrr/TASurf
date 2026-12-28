@@ -1,4 +1,4 @@
-//! Source engine button bits (IN_* from in_buttons.h) and timeline key names (tasurf/buttons.py).
+//! Source engine button bits (IN_* from in_buttons.h) and timeline key names.
 
 pub const IN_ATTACK: i64 = 1 << 0;
 pub const IN_JUMP: i64 = 1 << 1;
@@ -14,7 +14,7 @@ pub const IN_ATTACK2: i64 = 1 << 11;
 pub const IN_RELOAD: i64 = 1 << 13;
 pub const IN_SPEED: i64 = 1 << 17; // +speed, which is "walk" in CS:S
 
-/// canonical key name -> (button bit, forwardmove sign, sidemove sign), in the Python order
+/// canonical key name -> (button bit, forwardmove sign, sidemove sign)
 pub const KEYS: [(&str, i64, i64, i64); 13] = [
     ("forward", IN_FORWARD, 1, 0),
     ("back", IN_BACK, -1, 0),

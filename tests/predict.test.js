@@ -1,5 +1,5 @@
 // The editor's movement (tasurf/editor_static/predict.js) against runs CS:S played: node --test tests/predict.test.js
-// Each fixture is a run's own inputs and states with the map's brushes round its path (tests/make_run_fixture.py).
+// Each fixture is a run's own inputs and states with the map's brushes round its path (rust/bench/src/bin/cut_runs.rs).
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");

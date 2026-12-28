@@ -21,8 +21,8 @@ path = "src/main.rs"
 members = ["app", "movement", "bench"]
 
 [dependencies]
-# preserve_order: JSON objects keep their key order, as Python dicts do (timelines are saved as written)
-# float_roundtrip: numbers parse to the nearest double, as Python's json does
+# preserve_order: JSON objects keep their key order (timelines are saved as written)
+# float_roundtrip: numbers parse to the nearest double
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.10"
 # the 3D view prototype (bspmap.rs): maps store some lumps LZMA-compressed

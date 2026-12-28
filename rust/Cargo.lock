@@ -3073,6 +3073,8 @@ name = "tasurf-bench"
 version = "1.1.0"
 dependencies = [
  "serde_json",
+ "sha2",
+ "tasurf",
  "tasurf-movement",
 ]
 

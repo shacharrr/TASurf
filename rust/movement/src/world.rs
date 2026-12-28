@@ -86,7 +86,7 @@ fn cell(v: f64) -> usize {
 type Entity = HashMap<String, String>;
 
 impl World {
-    /// From the collision data `/api/mapclip` serves (format at the top of `bspmap.py`).
+    /// From the collision data `/api/mapclip` serves (format at the top of `rust/src/bspmap.rs`).
     pub fn parse(data: &[u8]) -> Result<World, String> {
         const BAD: &str = "not the map's collision data";
         let word = |at: usize| data.get(at..at + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()));

@@ -78,8 +78,17 @@ fn plane(normal: [f64; 3], dist: f64) -> Vec<u8> {
 }
 
 fn face(plane: i16, side: u8, first_edge: i32, displacement: i16, light: i32) -> Vec<u8> {
-    b().i16s(&[plane]).raw(&[side, 0]).i32s(&[first_edge]).i16s(&[4, 0, displacement, -1]).raw(&[0, 255, 255, 255]).i32s(&[light])
-        .f32s(&[0.0]).i32s(&[0, 0, 2, 2, 0]).i16s(&[0, 0]).i32s(&[0]).0
+    b().i16s(&[plane])
+        .raw(&[side, 0])
+        .i32s(&[first_edge])
+        .i16s(&[4, 0, displacement, -1])
+        .raw(&[0, 255, 255, 255])
+        .i32s(&[light])
+        .f32s(&[0.0])
+        .i32s(&[0, 0, 2, 2, 0])
+        .i16s(&[0, 0])
+        .i32s(&[0])
+        .0
 }
 
 fn model(lo: [f64; 3], hi: [f64; 3], head_node: i32, first_face: i32, faces: i32) -> Vec<u8> {
@@ -193,7 +202,10 @@ fn textures_and_lightmaps_lie_where_the_map_says() {
     set(&mut lumps, 8, light());
     let t = Textured::of(&lumps);
     assert_eq!(t.counts, [4, 2, 1, 256, 5, 1]);
-    assert_eq!((t.uv.as_slice(), t.size.as_slice(), t.name.as_slice()), (&[0.0, 0.0, 0.0, 64.0, 64.0, 64.0, 64.0, 0.0][..], &[64, 32][..], &b"dev/test"[..]));
+    assert_eq!(
+        (t.uv.as_slice(), t.size.as_slice(), t.name.as_slice()),
+        (&[0.0, 0.0, 0.0, 64.0, 64.0, 64.0, 64.0, 0.0][..], &[64, 32][..], &b"dev/test"[..])
+    );
     assert_eq!(t.atlas.len(), 256 * 5 * 4);
     // the 3 x 3 luxels with a border of one, from (0, 0): luxel s lies at texel 1 + s
     for (v, (s, u)) in [(0.0, 0.0), (0.0, 2.0), (2.0, 2.0), (2.0, 0.0)].into_iter().enumerate() {
@@ -251,10 +263,18 @@ fn a_folded_displacement_faces_where_the_rest_does() {
     let row = |i: usize| if i == size - 1 { [0.0, -100.0 / 101.98, 20.0 / 101.98, 101.98, 0.0] } else { [0.0, 0.0, 1.0, 0.0, 0.0] };
     set(&mut lumps, 33, (0..size * size).flat_map(|k| b().f32s(&row(k / size)).0).collect());
     let mesh = Mesh::of(&lumps);
-    let want: Vec<Vec<u32>> = (0..(size - 1) * size).filter(|k| k % size < size - 1).flat_map(|a| {
-        let (b, c, d) = (a + 1, a + size, a + size + 1);
-        if (a / size + a % size) % 2 == 0 { [[a, b, c], [b, d, c]] } else { [[a, d, c], [a, b, d]] }
-    }).map(|t| t.map(|i| i as u32).to_vec()).collect();
+    let want: Vec<Vec<u32>> = (0..(size - 1) * size)
+        .filter(|k| k % size < size - 1)
+        .flat_map(|a| {
+            let (b, c, d) = (a + 1, a + size, a + size + 1);
+            if (a / size + a % size) % 2 == 0 {
+                [[a, b, c], [b, d, c]]
+            } else {
+                [[a, d, c], [a, b, d]]
+            }
+        })
+        .map(|t| t.map(|i| i as u32).to_vec())
+        .collect();
     assert_eq!(mesh.triangles, want);
     let last_row = want.len() - 2 * (size - 1);
     assert!(want[last_row..].iter().any(|t| !mesh.up(t)), "the fold faces down");
@@ -265,8 +285,17 @@ fn a_folded_displacement_faces_where_the_rest_does() {
 
 /// The planes of a 64 x 32 x 16 box after the world's (plane 0).
 fn box_planes() -> Vec<u8> {
-    [([1.0, 0.0, 0.0], 64.0), ([-1.0, 0.0, 0.0], 0.0), ([0.0, 1.0, 0.0], 32.0), ([0.0, -1.0, 0.0], 0.0), ([0.0, 0.0, 1.0], 16.0), ([0.0, 0.0, -1.0], 0.0)]
-        .iter().flat_map(|(n, d)| plane(*n, *d)).collect()
+    [
+        ([1.0, 0.0, 0.0], 64.0),
+        ([-1.0, 0.0, 0.0], 0.0),
+        ([0.0, 1.0, 0.0], 32.0),
+        ([0.0, -1.0, 0.0], 0.0),
+        ([0.0, 0.0, 1.0], 16.0),
+        ([0.0, 0.0, -1.0], 0.0),
+    ]
+    .iter()
+    .flat_map(|(n, d)| plane(*n, *d))
+    .collect()
 }
 
 const BOX_SIDES: [(i16, i16); 7] = [(1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, 0), (1, 1)]; // the last one a bevel
@@ -295,7 +324,8 @@ fn a_trigger_is_its_brushes_sides_at_its_origin() {
     let mut r = Read(&data, 56);
     assert_eq!(r.u32s(6), [4; 6]);
     let corners: Vec<Vec<i32>> = r.f32s(72).chunks(3).map(|c| c.iter().map(|x| *x as i32).collect()).collect();
-    let want: BTreeSet<Vec<i32>> = [100, 164].iter().flat_map(|x| [0, 32].iter().flat_map(move |y| [0, 16].map(|z| vec![*x, *y, z]))).collect();
+    let want: BTreeSet<Vec<i32>> =
+        [100, 164].iter().flat_map(|x| [0, 32].iter().flat_map(move |y| [0, 16].map(|z| vec![*x, *y, z]))).collect();
     assert_eq!(corners.iter().cloned().collect::<BTreeSet<_>>(), want);
     for side in corners.chunks(4) {
         assert!((0..3).any(|axis| side.iter().all(|c| c[axis] == side[0][axis])), "flat");
@@ -364,9 +394,7 @@ fn props(compress: bool, entry: usize) -> Vec<u8> {
 {"classname" "prop_dynamic" "model" "models/later.mdl" "origin" "1 1 1" "StartDisabled" "1"}
 {"classname" "func_brush" "model" "*1" "origin" "1 1 1"}"#;
     let entities = [&entities[..], b"\0"].concat();
-    let game_lump = |at: i32| {
-        b().i32s(&[1, i32::from_be_bytes(*b"sprp")]).i16s(&[0, 6]).i32s(&[at, stored.len() as i32]).raw(&stored).0
-    };
+    let game_lump = |at: i32| b().i32s(&[1, i32::from_be_bytes(*b"sprp")]).i16s(&[0, 6]).i32s(&[at, stored.len() as i32]).raw(&stored).0;
     let at = (1036 + entities.len()).next_multiple_of(4) as i32 + 20; // after the lump's directory
     bsp(&vec![(0, 0, entities), (35, 0, game_lump(at))])
 }
@@ -376,10 +404,13 @@ fn the_sky_and_the_props_people_see() {
     let tmp = Temp::new();
     let read = |data: &[u8]| -> Result<Value, String> { read_props(&tmp.write("m.bsp", data)) };
     for (compress, entry) in [(false, 64), (false, 76), (true, 64), (true, 76)] {
-        same_json(&read(&props(compress, entry)).unwrap(), json!({
+        same_json(
+            &read(&props(compress, entry)).unwrap(),
+            json!({
             "error": null, "sky": "sky_day01_01", "sky_camera": [0, 0, -12000, 16],
             "models": ["models/tree.mdl", "models/props/crate.mdl", "models/barrel.mdl"],
-            "props": [[0, 1, 2, 3.12, 0, 90, 0, 0], [0, -5, 6, 7, 10, 20, 30, 2], [1, 8, 9, 10, 0, 45, 0, 1], [2, 1, 1, 1, 0, 0, 0, 0]]}));
+            "props": [[0, 1, 2, 3.12, 0, 90, 0, 0], [0, -5, 6, 7, 10, 20, 30, 2], [1, 8, 9, 10, 0, 45, 0, 1], [2, 1, 1, 1, 0, 0, 0, 0]]}),
+        );
     }
     assert_eq!(read(&bsp(&square())).unwrap(), json!({"error": null, "sky": "", "sky_camera": null, "models": [], "props": []}));
     let mut broken = props(false, 64);
@@ -395,7 +426,14 @@ fn the_sky_and_the_props_people_see() {
 fn vpk(files: &[(&str, &[u8], i16, i32, i32)], inline: &[u8]) -> Vec<u8> {
     let mut tree = b().raw(b"vmt\0materials\0");
     for (name, preload, archive, offset, length) in files {
-        tree = tree.raw(name.as_bytes()).raw(b"\0").i32s(&[0]).i16s(&[preload.len() as i16, *archive]).i32s(&[*offset, *length]).i16s(&[-1]).raw(preload);
+        tree = tree
+            .raw(name.as_bytes())
+            .raw(b"\0")
+            .i32s(&[0])
+            .i16s(&[preload.len() as i16, *archive])
+            .i32s(&[*offset, *length])
+            .i16s(&[-1])
+            .raw(preload);
     }
     let tree = tree.raw(b"\0\0\0").0;
     b().i32s(&[0x55AA1234, 2, tree.len() as i32]).raw(&[0; 16]).raw(&tree).raw(inline).0

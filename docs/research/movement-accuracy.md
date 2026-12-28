@@ -1,6 +1,6 @@
 # Does the editor's movement match CS:S?
 
-2026-12-29. Covers the movement now in `rust/movement` (then `tasurf/editor_static/predict.js`), and the ducked speed in `strafe.sp`, `physics.py` and `physics.rs`.
+2026-12-29. Covers the movement now in `rust/movement` (then `tasurf/editor_static/predict.js`), and the ducked speed in `strafe.sp`, `physics.rs`.
 Labels: **[measured]** compared with runs CS:S played, **[code]** read in source or in the game's own `server.dll`,
 **[assumed]** neither.
 
@@ -52,7 +52,7 @@ The accuracy this supports is 1/32 u for a tick and 1 u after 300 ticks, on maps
   and we don't. **[assumed]**
 * Displacements, props, moving brushes and map logic aren't modelled. surf_garden_h can't be predicted for that reason.
 * Runs recorded before TASurf 1.0.1 with a knife out say `maxspeed 260` but ran at 250.
-  `make_run_fixture.py --maxspeed` corrects it for a fixture; the runs themselves are left alone. **[measured]**
+  `cut_runs fixture` with a MAXSPEED corrects it for a fixture; the runs themselves are left alone. **[measured]**
 
 [sdk]: https://github.com/ValveSoftware/source-sdk-2013/blob/master/src/game/shared/gamemovement.cpp
 [gm]: https://github.com/ValveSoftware/source-sdk-2013/blob/master/src/game/shared/gamemovement.cpp

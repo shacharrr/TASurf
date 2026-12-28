@@ -3,7 +3,7 @@
 // button to the viewer's #viewmodes. The Export page's preview draws its frames with View3D.snapshot.
 //
 // The map comes from the editor's /api/map, /api/maptex, /api/maptrig, /api/mapprops and /api/mapfile
-// (tasurf/bspmap.py and gamefiles.py, rust/src/bspmap.rs and gamefiles.rs).
+// (rust/src/bspmap.rs and gamefiles.rs).
 //
 // It reads the page's state (S, VIS, PM) and calls a few of its functions (render, setTick, pvFresh, saveVis, and
 // the path marks': markPath, pathMarks, markAt, markGrab, markDrag, markDrop, markPoint).
@@ -316,7 +316,7 @@
     else disposeTextured(t);  // another map was opened meanwhile
     requestDraw();
   }
-  function readTextured(buf) {  // the TAST data (see tasurf/bspmap.py)
+  function readTextured(buf) {  // the TAST data (see rust/src/bspmap.rs)
     const dv = new DataView(buf), u8 = new Uint8Array(buf);
     if (String.fromCharCode(...u8.subarray(0, 4)) !== "TAST" || dv.getUint32(4, true) !== 1) throw new Error("unexpected textured map data");
     const [nv, nt, nm, aw, ah, lighting] = [8, 12, 16, 20, 24, 28].map(o => dv.getUint32(o, true));
@@ -887,7 +887,7 @@
     if (V.mapName === name) { disposeTriggers(V.trig); V.trig = t; if (!trigs.hidden) triggerMenu(); }
     requestDraw();
   }
-  function readTriggers(buf) {  // the TATR data (see tasurf/bspmap.py)
+  function readTriggers(buf) {  // the TATR data (see rust/src/bspmap.rs)
     const dv = new DataView(buf), u8 = new Uint8Array(buf);
     if (String.fromCharCode(...u8.subarray(0, 4)) !== "TATR" || dv.getUint32(4, true) !== 1) throw new Error("unexpected trigger data");
     const [nt, np, nv] = [8, 12, 16].map(o => dv.getUint32(o, true));

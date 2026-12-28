@@ -1,4 +1,4 @@
-//! Load and validate timeline JSON files (tasurf/timeline.py). Same rules and the
+//! Load and validate timeline JSON files (docs/timeline-format.md). Same rules and the
 //! same error messages: they name the JSON location (`keys[3].to`) because the file
 //! is edited by hand. Any object key that starts with an underscore is a comment.
 
@@ -373,7 +373,7 @@ pub fn parse_start(obj: &Value, ctx: &str, source: &str) -> Res<StartState> {
     Ok(st)
 }
 
-/// Python's `v == n` for a JSON value (1 == 1.0 == True).
+/// Whether a JSON value is n (1, 1.0 and true are all 1).
 fn value_equals_int(v: &Value, n: i64) -> bool {
     match v {
         Value::Number(x) => x.as_f64() == Some(n as f64),

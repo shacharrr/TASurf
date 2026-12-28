@@ -1,5 +1,5 @@
-//! Python-compatible numbers and text, so this back end writes byte for byte what
-//! the Python one (tasurf/*.py) wrote: baked files, saved timelines, JSON, messages.
+//! Python-compatible numbers and text, so files keep the bytes TASurf has always
+//! written (its back end was Python once): baked files and their hashes, saved timelines, JSON, messages.
 //!
 //! Rust's fixed-precision float formatting rounds exactly like Python's (correctly
 //! rounded, ties to even), and its shortest round-trip digits are Python's repr

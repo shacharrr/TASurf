@@ -69,24 +69,30 @@ fn a_start_the_plugin_wrote_bakes_exactly_and_it_reads_every_key() {
 
 #[test]
 fn the_plugin_reads_what_the_baker_writes() {
-    says("tasurf/baked.sp", &[
-        "StrEqual(parts[0], \"@strafe\") && ((n == 4 && version >= 2) || (n == 5 && version >= 3) || (n == 6 && version >= 5))",
-        "StrEqual(parts[0], \"@autobhop\") && n == 1 && version >= 4",
-        "strncmp(line, \"@view_pitch \", 12) == 0",
-        "strncmp(line, \"@view_yaw \", 10) == 0",
-        &format!("#define VIEW_PITCH_PER_LINE {VIEW_PITCH_PER_LINE} "),
-        &format!("#define VIEW_YAW_PER_LINE {VIEW_YAW_PER_LINE}"),
-        "char viewParts[VIEW_PITCH_PER_LINE + 3][", // the tag, the tick, and one more to notice too many
-    ]);
-    says("tasurf.sp", &[
-        "if (g_AutoBhop && AutoBhop_Apply(client, buttons))",
-        "g_LastButtons = buttons;",
-        // what replays show, but not while recording; the movement keeps the command's yaw
-        "float camYaw = ti.hasViewYaw && !g_Recording ? ti.viewYaw : angles[1];",
-        "view[1] = camYaw;",
-        "\"m_angEyeAngles[0]\"",
-        "FallDamage_OnClientPutInServer(client);",
-    ]);
+    says(
+        "tasurf/baked.sp",
+        &[
+            "StrEqual(parts[0], \"@strafe\") && ((n == 4 && version >= 2) || (n == 5 && version >= 3) || (n == 6 && version >= 5))",
+            "StrEqual(parts[0], \"@autobhop\") && n == 1 && version >= 4",
+            "strncmp(line, \"@view_pitch \", 12) == 0",
+            "strncmp(line, \"@view_yaw \", 10) == 0",
+            &format!("#define VIEW_PITCH_PER_LINE {VIEW_PITCH_PER_LINE} "),
+            &format!("#define VIEW_YAW_PER_LINE {VIEW_YAW_PER_LINE}"),
+            "char viewParts[VIEW_PITCH_PER_LINE + 3][", // the tag, the tick, and one more to notice too many
+        ],
+    );
+    says(
+        "tasurf.sp",
+        &[
+            "if (g_AutoBhop && AutoBhop_Apply(client, buttons))",
+            "g_LastButtons = buttons;",
+            // what replays show, but not while recording; the movement keeps the command's yaw
+            "float camYaw = ti.hasViewYaw && !g_Recording ? ti.viewYaw : angles[1];",
+            "view[1] = camYaw;",
+            "\"m_angEyeAngles[0]\"",
+            "FallDamage_OnClientPutInServer(client);",
+        ],
+    );
     says("tasurf/falldamage.sp", &["CreateConVar(\"tas_fall_damage\", \"0\"", "if ((damagetype & DMG_FALL) && !g_cvFallDamage.BoolValue)"]);
     says("tasurf/settings.sp", &["\"tas_fall_damage\""]);
     says("tasurf/autobhop.sp", &["CreateConVar(\"tas_autobhop\", \"1\""]);
@@ -99,25 +105,53 @@ fn the_plugin_reads_what_the_baker_writes() {
 fn auto_strafe_reads_the_games_settings() {
     let cvars = ["sv_airaccelerate", "sv_accelerate", "sv_friction", "sv_stopspeed", "sv_maxspeed"].map(|c| format!("\"{c}\""));
     says("tasurf/strafe.sp", &cvars.each_ref().map(String::as_str));
-    says("tasurf/strafe.sp", &[
-        "#define AIR_SPEED_CAP 30.0",
-        "#define DUCK_SPEED_MULTIPLIER 0.34",
-        "(g_LastButtons & IN_JUMP)", // the buttons played: auto bhop lets jump go in the air
-        "ti.strafeSwing > 0.0 && g_LastSidemove != 0.0",
-    ]);
+    says(
+        "tasurf/strafe.sp",
+        &[
+            "#define AIR_SPEED_CAP 30.0",
+            "#define DUCK_SPEED_MULTIPLIER 0.34",
+            "(g_LastButtons & IN_JUMP)", // the buttons played: auto bhop lets jump go in the air
+            "ti.strafeSwing > 0.0 && g_LastSidemove != 0.0",
+        ],
+    );
 }
 
 #[test]
 fn requests_and_answers_have_the_lines_written_here() {
-    says("tasurf/remote.sp", &[
-        "\"%s/requests/request.txt\"", "strncmp(line, \"id \", 3)", "strncmp(line, \"load \", 5)", "StrEqual(line, \"run\")",
-        "StrEqual(line, \"preview\")", "strncmp(line, \"record \", 7)", "\"%s/requests/%s.result\"", "\"status %s\"", "\"csv %s\"",
-        "\"detail %s\"", "\"baked %s\"", // the heartbeat:
-        "\"ready %s\"", "\"why %s\"", "\"mode %s\"", "\"bot %s\"", "\"state idle\"", "\"version %s\"", "\"map %s\"", // the path in game:
-        "\"%s/requests/draw.txt\"", "strncmp(line, \"map \", 4)", "strncmp(line, \"path \", 5)", "strncmp(line, \"ghost \", 6)",
-        "strncmp(line, \"timeline \", 9)", "strncmp(line, \"cursor \", 7)", "strncmp(line, \"files \", 6)", "strncmp(line, \"box \", 4)",
-        "\"%s/requests/changemap.txt\"", "IsMapValid(map)", "ForceChangeLevel(map,",
-    ]);
+    says(
+        "tasurf/remote.sp",
+        &[
+            "\"%s/requests/request.txt\"",
+            "strncmp(line, \"id \", 3)",
+            "strncmp(line, \"load \", 5)",
+            "StrEqual(line, \"run\")",
+            "StrEqual(line, \"preview\")",
+            "strncmp(line, \"record \", 7)",
+            "\"%s/requests/%s.result\"",
+            "\"status %s\"",
+            "\"csv %s\"",
+            "\"detail %s\"",
+            "\"baked %s\"", // the heartbeat:
+            "\"ready %s\"",
+            "\"why %s\"",
+            "\"mode %s\"",
+            "\"bot %s\"",
+            "\"state idle\"",
+            "\"version %s\"",
+            "\"map %s\"", // the path in game:
+            "\"%s/requests/draw.txt\"",
+            "strncmp(line, \"map \", 4)",
+            "strncmp(line, \"path \", 5)",
+            "strncmp(line, \"ghost \", 6)",
+            "strncmp(line, \"timeline \", 9)",
+            "strncmp(line, \"cursor \", 7)",
+            "strncmp(line, \"files \", 6)",
+            "strncmp(line, \"box \", 4)",
+            "\"%s/requests/changemap.txt\"",
+            "IsMapValid(map)",
+            "ForceChangeLevel(map,",
+        ],
+    );
     let remote = plugin("tasurf/remote.sp");
     let at = |text: &str| remote.find(text).unwrap();
     assert!(at("if (Remote_CheckChangeMap(target))") < at("\"%s/requests/request.txt\""), "a run waits for the new map");
