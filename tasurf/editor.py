@@ -849,6 +849,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
             elif url.path in ("/view3d.js", "/predict.js"):  # 3D view, the instant prediction
                 self._send(200, (STATIC / url.path[1:]).read_bytes(), "text/javascript; charset=utf-8")
+            elif url.path == "/movement.wasm":  # what predict.js computes with (rust/movement)
+                self._send(200, (STATIC / "movement.wasm").read_bytes(), "application/wasm")
             elif url.path in ("/api/map", "/api/maptex", "/api/maptrig", "/api/mapclip", "/api/mapfile"):  # 3D view
                 ed, name = self.editor, q.get("name", "")
                 try:

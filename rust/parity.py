@@ -808,7 +808,7 @@ def map_checks(rep: Report, sb: Sandbox, exe: Path):
             return detail
 
         q = urllib.parse.quote
-        for path in ["/view3d.js", "/predict.js", "/api/mapprops?name=nope", "/api/mapprops", "/api/mapprops?name=..%2Fx",
+        for path in ["/view3d.js", "/predict.js", "/movement.wasm", "/api/mapprops?name=nope", "/api/mapprops", "/api/mapprops?name=..%2Fx",
                      "/api/mapclip?name=nope", "/api/mapclip", "/api/map?name=nope", "/api/map?name=..%2Fx", "/api/map", "/api/maptex?name=nope",
                      "/api/maptex", "/api/maptrig?name=nope", "/api/maptrig", "/api/mapfile?name=nope&path=materials/x.vmt",
                      "/api/mapfile?name=..%2Fx&path=materials/x.vmt"]:

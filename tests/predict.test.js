@@ -5,7 +5,8 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm"), zlib = require("node:zlib");
 
-const PREDICT = fs.readFileSync(path.join(__dirname, "..", "tasurf", "editor_static", "predict.js"), "utf8");
+const PAGE = path.join(__dirname, "..", "tasurf", "editor_static");
+const PREDICT = fs.readFileSync(path.join(PAGE, "predict.js"), "utf8"), MOVEMENT = fs.readFileSync(path.join(PAGE, "movement.wasm"));
 const TICK_ERROR = 0.03125;  // units: the game's own collision distance
 const RUN_ERROR = 0.25;      // units, over a whole run played from its first tick
 
@@ -13,7 +14,7 @@ async function simulator(fixture) {
   const clip = Buffer.from(fixture.clip, "base64");
   const page = { S: { norm: { map: fixture.map, length: 1, yaw: [], keys: [], move_speed: 400 }, doc: null, ver: 0, pv: null, run: null },
     valueAt: () => 0, render() {}, performance, TextDecoder, setTimeout, clearTimeout, requestAnimationFrame: () => 0, cancelAnimationFrame() {},
-    fetch: async () => ({ ok: true, arrayBuffer: async () => clip.buffer.slice(clip.byteOffset, clip.byteOffset + clip.length) }) };
+    WebAssembly, fetch: async url => ({ ok: true, arrayBuffer: async () => new Uint8Array(url === "/movement.wasm" ? MOVEMENT : clip).buffer }) };
   page.window = page;
   vm.createContext(page);
   vm.runInContext(PREDICT, page);

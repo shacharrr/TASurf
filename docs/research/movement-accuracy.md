@@ -1,6 +1,6 @@
 # Does the editor's movement match CS:S?
 
-2026-12-29. Covers `tasurf/editor_static/predict.js`, and the ducked speed in `strafe.sp`, `physics.py` and `physics.rs`.
+2026-12-29. Covers the movement now in `rust/movement` (then `tasurf/editor_static/predict.js`), and the ducked speed in `strafe.sp`, `physics.py` and `physics.rs`.
 Labels: **[measured]** compared with runs CS:S played, **[code]** read in source or in the game's own `server.dll`,
 **[assumed]** neither.
 

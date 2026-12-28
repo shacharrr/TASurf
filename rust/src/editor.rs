@@ -46,6 +46,7 @@ const RENDER_PLUGIN: [i64; 2] = [0, 10]; // the first plugin that renders (rende
 const INDEX_FALLBACK: &str = include_str!("../../tasurf/editor_static/index.html");
 const VIEW3D_FALLBACK: &str = include_str!("../../tasurf/editor_static/view3d.js"); // 3D view
 const PREDICT_FALLBACK: &str = include_str!("../../tasurf/editor_static/predict.js"); // the instant prediction
+const MOVEMENT_FALLBACK: &[u8] = include_bytes!("../../tasurf/editor_static/movement.wasm"); // what it computes with
 
 /// An API failure answered with 400 and {"error": ...} (Python: an exception
 /// the request handler caught).
@@ -1740,12 +1741,15 @@ fn handle(ed: &Editor, mut stream: TcpStream) -> std::io::Result<()> {
         None => return Ok(()),
     };
     let result = match req.method.as_str() {
-        "GET" if req.path == "/view3d.js" || req.path == "/predict.js" => {
-            // 3D view, the instant prediction
+        "GET" if ["/view3d.js", "/predict.js", "/movement.wasm"].contains(&req.path.as_str()) => {
+            let (fallback, kind) = match req.path.as_str() {
+                "/view3d.js" => (VIEW3D_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
+                "/predict.js" => (PREDICT_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
+                _ => (MOVEMENT_FALLBACK, "application/wasm"),
+            };
             let path = config::repo_root().join("tasurf").join("editor_static").join(&req.path[1..]);
-            let fallback = if req.path == "/view3d.js" { VIEW3D_FALLBACK } else { PREDICT_FALLBACK };
-            let body = std::fs::read(path).unwrap_or_else(|_| fallback.as_bytes().to_vec());
-            return respond(&mut stream, 200, &body, "text/javascript; charset=utf-8");
+            let body = std::fs::read(path).unwrap_or_else(|_| fallback.to_vec());
+            return respond(&mut stream, 200, &body, kind);
         }
         "GET" if ["/api/map", "/api/maptex", "/api/maptrig", "/api/mapclip", "/api/mapfile"].contains(&req.path.as_str()) => {
             // 3D view

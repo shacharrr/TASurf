@@ -381,7 +381,7 @@ the other team would cause.
 Bunnymod XT's TAS editor shows an edit's effect at once by predicting it with its own copy of the movement
 code, then replaces the prediction with the exact path a second game instance plays in the background.
 TASurf does the same with the game's preview in place of that second instance: `editor_static/predict.js`
-predicts in the page, and the preview replaces it.
+predicts in the page with `rust/movement`, and the preview replaces it.
 
 * **Where it starts.** The page bakes the current inputs itself (the same interpolation as `interp.py`), and
   finds the first tick where they differ from what the newest exact path played (the fresh or stale
@@ -409,17 +409,15 @@ predicts in the page, and the preview replaces it.
     stand, when there's room). On the ground it takes 27 ticks to duck (0.4 s) and 14 to stand (0.2 s).
     While ducked, ducking or holding duck, on the ground or in the air, the keys move you at 0.34 of your speed.
   * **Teleports** keep the player's velocity.
-* **Double precision.** A slide along a surface the box is already closer to than `DIST_EPSILON`, after the
-  velocity was clipped to it, comes out a hair into it in double precision. The game, in float32, doesn't
-  stop on it, so a move of less than 1e-4 into a side counts as along it. Without that, sliding ramps stopped
-  dead in about one prediction in ten.
 * **Checked against the game.** `Predict.replay(run, k, n)` (from the console) replays a run's own inputs
   from tick k and measures how far each tick ends from where the game put the player. `tests/predict.test.js`
   does that for four recorded runs, cut down to the brushes round their paths by `tests/make_run_fixture.py`:
   every tick but one ends within 1/32 u of the game's, and each run played from its first tick stays within
   0.25 u to its end, 4,263 ticks for the longest. The movement rules behind that, and what is still wrong, are in
   `docs/research/movement-accuracy.md`.
-* **Cost.** About 15 µs a tick. The page works on it 6 ms a frame, nearest ticks first, and starts again
+* **One copy.** The movement is the Rust crate `rust/movement`, which the page runs as WebAssembly (`movement.wasm`,
+  built by `rust/movement/build_wasm.py`); see `docs/research/one-movement-core.md`.
+* **Cost.** 2 to 3 µs a tick. The page works on it 6 ms a frame, nearest ticks first, and starts again
   whenever the inputs (`S.ver`), the paths or the map change, so a drag shows its effect while you drag.
 
 Not modelled: displacements and props (no collision data in the export yet), moving brushes, map logic

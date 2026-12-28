@@ -217,11 +217,12 @@ tasurf/                     Python package (stdlib only, Python 3.10+)
   physics.py                reference air-movement model for sanity checks
   editdoc.py                editor edits, JSON layout, recording import
   editor.py                 browser editor server (127.0.0.1)
-  editor_static/            the editor page (index.html), its 3D view (view3d.js) and prediction (predict.js)
+  editor_static/            the editor page (index.html), its 3D view (view3d.js) and prediction (predict.js, movement.wasm)
   __main__.py               CLI: bake, verify, check, build-plugin, install, editor, import-recording
 tests/                      unittest suite (python -m unittest)
 rust/                       the same back end in Rust: one native binary, no Python needed
   src/*.rs                  one module per Python one (py.rs: Python's number formatting, JSON and maths)
+  movement/                 CS:S player movement, used by the app and, as WebAssembly, by the page
   parity.py                 runs Python and Rust side by side in a sandbox and compares every output
   testdata/                 CPython math results the Rust tests check bit for bit
   app/                      the editor as a desktop app (Tauri): its own window, the back end inside
@@ -327,10 +328,16 @@ sandbox, so neither the game nor your timelines are touched):
 python rust/parity.py
 ```
 
+After changing `rust/movement`, rebuild the page's copy of it (once: `rustup target add wasm32-unknown-unknown`):
+
+```bash
+python rust/movement/build_wasm.py
+```
+
 The Rust unit tests:
 
 ```bash
-cargo test --release --manifest-path rust/Cargo.toml
+cargo test --release --manifest-path rust/Cargo.toml -p tasurf -p tasurf-movement
 ```
 
 ### Tests
