@@ -27,7 +27,7 @@
 // wrong): a surface's own friction (taken as 1), the landing slowdown (stamina).
 
 #define AIR_SPEED_CAP 30.0
-#define DUCK_SPEED_MULTIPLIER 0.33333334  // ducked on the ground: wish speed cropped to a third
+#define DUCK_SPEED_MULTIPLIER 0.34  // CS:S: ducked, the wish speed is cropped to this
 
 float StrafeCvar(ConVar &cv, const char[] name, float fallback)
 {

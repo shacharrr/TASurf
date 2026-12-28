@@ -19,7 +19,7 @@ use crate::py;
 use crate::runcsv::RunCsv;
 
 pub const AIR_SPEED_CAP: f64 = 30.0;
-pub const DUCK_SPEED_MULTIPLIER: f64 = 0.33333334; // ducked on the ground: wish speed cropped to a third
+pub const DUCK_SPEED_MULTIPLIER: f64 = 0.34; // CS:S: ducked, the wish speed is cropped to this
 
 /// Python's min(a, b) and max(a, b): the first argument unless the second is strictly smaller/larger.
 pub fn pmin(a: f64, b: f64) -> f64 {

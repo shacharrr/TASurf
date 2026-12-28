@@ -292,7 +292,7 @@ class GroundParams:
     ducked: bool = False
 
 
-DUCK_SPEED_MULTIPLIER = 0.33333334  # ducked on the ground: wish speed cropped to a third
+DUCK_SPEED_MULTIPLIER = 0.34  # CS:S: ducked, the wish speed is cropped to this
 
 
 def straight_sidemove(vx: float, vy: float, smove: float, heading: float, swing: float | None = None,

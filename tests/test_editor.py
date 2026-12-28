@@ -664,7 +664,7 @@ class AutoStrafeTest(unittest.TestCase):
         self.assertIn("#define AIR_SPEED_CAP 30.0", strafe)  # the cap physics.py uses
         for cvar in ("sv_airaccelerate", "sv_accelerate", "sv_friction", "sv_stopspeed", "sv_maxspeed"):
             self.assertIn(f'"{cvar}"', strafe)  # read from the game, never assumed
-        self.assertIn("#define DUCK_SPEED_MULTIPLIER 0.33333334", strafe)  # the multiplier physics.py uses
+        self.assertIn("#define DUCK_SPEED_MULTIPLIER 0.34", strafe)  # the multiplier physics.py uses
         record = (sp / "record.sp").read_text(encoding="utf-8")
         self.assertIn(",yaw_bits,pitch_bits\"", record)  # freeze needs the exact yaws
 

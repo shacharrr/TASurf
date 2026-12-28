@@ -223,7 +223,7 @@ left, D right, W+A 45° left of the view, and so on). That angle is acos(c*/spee
   sideways whenever that product reaches 30, as it does with surf settings.
 * **On the ground** it prestrafes. Friction comes off the speed first, as in the engine
   (speed −= max(speed, sv_stopspeed)·sv_friction·tick interval), then
-  c* = max(wishspeed − sv_accelerate·wishspeed·tick interval, 0) with the wish speed cut to a third
+  c* = max(wishspeed − sv_accelerate·wishspeed·tick interval, 0) with the wish speed cut to 0.34 of it
   when ducked. Below c* the best is straight along the velocity, so a slow start just goes
   forward. A tick that jumps counts as air, because the engine leaves the ground before it moves.
 
