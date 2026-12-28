@@ -75,7 +75,6 @@ class StrafeRange:
     index: int  # position in the "strafe" list, for messages
     heading: float | None = None  # straight: the direction to keep going (world yaw); the plugin picks A or D
     swing: float | None = None  # straight: keep a side until the direction is this many degrees past the heading
-    gain: float | None = None  # with a swing: keep this much of the most speed gain (75 to 100 percent), smoothly
 
 
 @dataclass
@@ -384,7 +383,7 @@ def _parse_strafe(raw: Any, length: int) -> list[StrafeRange]:
         ctx = f"strafe[{i}]"
         if _is_comment(r):
             continue
-        heading = swing = gain = None
+        heading = swing = None
         if isinstance(r, list):  # shorthand [from, to] or [from, to, offset]
             if len(r) not in (2, 3):
                 raise TimelineError(f"{ctx}: expected [from, to] or [from, to, offset], got {r!r}")
@@ -400,16 +399,6 @@ def _parse_strafe(raw: Any, length: int) -> list[StrafeRange]:
                     raise TimelineError(f"{ctx}.swing: only for a straight range (one with a heading)")
                 if not 0.0 < swing <= 90.0:
                     raise TimelineError(f"{ctx}.swing: must be more than 0 and at most 90 degrees")
-            if d.get("gain") is not None:
-                gain = float(_num(d["gain"], f"{ctx}.gain"))
-            elif d.get("smooth") is not None:  # as a first version had it: how close to perfect, 0 to 100
-                short = 1.0 - float(_num(d["smooth"], f"{ctx}.smooth")) / 100.0  # how far from perfect
-                gain = 100.0 * (1.0 - 0.25 * short * short)
-            if gain is not None:
-                if swing is None:
-                    raise TimelineError(f"{ctx}.gain: only with a swing (how far it sweeps)")
-                if not 75.0 <= gain <= 100.0:
-                    raise TimelineError(f"{ctx}.gain: how much of the most speed gain to keep, 75 to 100 (percent)")
         start = _int(start, f"{ctx}.from")
         end = _int(end, f"{ctx}.to")
         offset = _num(offset, f"{ctx}.offset")
@@ -420,7 +409,7 @@ def _parse_strafe(raw: Any, length: int) -> list[StrafeRange]:
                                 f"'to' is exclusive")
         if not -90.0 <= offset <= 90.0:
             raise TimelineError(f"{ctx}.offset: must be between -90 and 90 degrees")
-        out.append(StrafeRange(start, end, float(offset), i, heading, swing, gain))
+        out.append(StrafeRange(start, end, float(offset), i, heading, swing))
     out.sort(key=lambda r: r.start)
     for a, b in zip(out, out[1:]):
         if b.start < a.end:
@@ -556,6 +545,10 @@ def parse_timeline(obj: Any, path: Path | None = None, start_search_dirs: list[P
                 f"yaw turns {b.value - a.value:+.1f} degrees between ticks {a.tick} and {b.tick}. "
                 f"Yaw is unwrapped, so that is the way it turns; if you meant the short way, "
                 f"write {a.value + ((b.value - a.value + 180.0) % 360.0 - 180.0):.1f}.")
+    for i, r in enumerate(d.get("strafe") or []):
+        if isinstance(r, dict) and (r.get("gain") is not None or r.get("smooth") is not None):  # from before 0.17
+            tl.warnings.append(f"strafe[{i}]: auto-strafe no longer gives up speed to turn smoothly, so this range now "
+                               f"gains the most there is and can end somewhere else")
     for k in tl.pitch or []:
         if abs(k.value) > 89.0:
             tl.warnings.append(f"pitch key at tick {k.tick} is {k.value}; a real client clamps pitch to +-89")

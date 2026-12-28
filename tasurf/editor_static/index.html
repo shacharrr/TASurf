@@ -901,7 +901,6 @@
         <option value="perfect">Perfect (most speed)</option><option value="swing">Swing</option></select>
         <span class="field" id="tswingf"><span class="u">±</span><input id="tswing" type="number" step="0.5" min="0.5" max="90" value="5"><span class="u">°</span></span>
         <span class="muted ell" id="tswingnote">switches every tick or two</span></span></div>
-      <div class="note" id="tgainnote"></div>
       <div class="prow" id="toffrow"><span class="pl">Harder by</span><span class="pc"><span class="field"><input id="toffset" type="number" step="any" value="0"><span class="u">°</span></span>
         <span class="muted ell" title="0 = the most speed; more turns sharper but slower, less turns wider">0 = most speed</span></span></div>
       <div class="prow manual"><span class="pl">Start yaw</span><span class="pc"><span class="field"><input id="tstart" type="number" step="any"><span class="u">°</span></span><span class="muted ell">the yaw there now</span></span></div>
@@ -2021,7 +2020,7 @@ function drawYawRow(ctx, row, L, R, t0, t1, pxPerTick) {
     ctx.fillStyle = "rgba(88,214,141,.10)"; ctx.fillRect(x0, row.y, x1 - x0, row.h);
     ctx.fillStyle = "rgba(88,214,141,.9)";
     const isStraight = r.heading !== undefined && r.heading !== null, off = r.offset ? ` ${r.offset > 0 ? "+" : ""}${r.offset}°` : "";
-    const how = r.swing ? ` swing ±${+r.swing}°` + (r.gain !== undefined && r.gain !== null ? ` · ${+r.gain}%` : "") : " perfect";
+    const how = r.swing ? ` swing ±${+r.swing}°` : " perfect";
     fitText(ctx, isStraight ? [`auto-strafe straight ${(+r.heading).toFixed(1)}°${how}${off}`, `straight ${(+r.heading).toFixed(1)}°${how}`,
       `straight ${(+r.heading).toFixed(1)}°`, "straight"] : [`auto-strafe${off}`, "auto"], Math.max(L, x0) + 4, row.y + 30, Math.min(R, x1) - Math.max(L, x0) - 8);
     // which key it strafes with, where: a strip at the top, one segment per key combination. A straight range holds
@@ -3288,11 +3287,10 @@ function renderInspector() {
     const ml = moveLabel(yt), off = sr.offset ? ` ${sr.offset > 0 ? "+" : ""}${sr.offset}°` : "";
     if (straight) {
       const lb = straightLabel(yt), here = lb && !lb.includes("A/D") ? ` · plays ${lb}` : "";
-      const smooth = sr.gain !== undefined && sr.gain !== null;
-      const how = sr.swing ? ` · swing ±${+sr.swing}°${smooth ? ` · keeps ${+sr.gain}%` : ""}` : " · perfect";
+      const how = sr.swing ? ` · swing ±${+sr.swing}°` : " · perfect";
       insText("strafeTxt", `${sr.from}–${sr.to - 1} straight ${(+sr.heading).toFixed(1)}°${how}${off}${here}`,
         `Straight auto-strafe: ticks ${sr.from}–${sr.to - 1}${off}, keeping ${(+sr.heading).toFixed(2)}°` +
-        (sr.swing ? `, swinging ±${+sr.swing}°${smooth ? `, keeping ${+sr.gain}% of the speed gain` : ""}` : ", perfect"));
+        (sr.swing ? `, swinging ±${+sr.swing}°` : ", perfect"));
     } else {
       insText("strafeTxt", `${sr.from}–${sr.to - 1}${off} · ${ml || "curve"}`,
         `Auto-strafe: ticks ${sr.from}–${sr.to - 1}${off}, ` +
@@ -3939,11 +3937,6 @@ function turnShape() {
   const ticks = most ? Math.max(1, Math.round(2 * size / most)) : 0;
   $("tswingnote").textContent = !swing ? "switches every tick or two"
     : ticks ? `≈ ${ticks} ticks a side at ${Math.round(v)} u/s` : "sweeps this far either side";
-  // a range made when Swing had a "speed kept" below 100% (it turned smoothly, for less speed): applying plays it at
-  // the most speed, as replays smooth the camera instead
-  const old = TURN.oldGain;
-  $("tgainnote").style.display = turnStraight() && old !== null && old !== undefined && old < 100 ? "" : "none";
-  $("tgainnote").textContent = `This range kept ${+old}% of the speed gain to turn smoothly. Apply plays it at the most speed: replays smooth the camera instead.`;
   if (turnStraight() && !$("theading").value) turnHeading();
 }
 // Faster yaw: the selected ticks' yaw made faster from the line it is now (docs/research/steering-benchmark.md)
@@ -3970,7 +3963,7 @@ function openTurn() {
   if (b <= a) { status("a turn needs at least two ticks: select them first", "warn"); return; }
   $("tfrom").value = a; $("tto").value = b;
   if (!$("trate").value) $("trate").value = 1;
-  TURN.keys = {}; TURN.oldGain = null; turnDefaults(+$("tdir").value); renderTurnKeys();
+  TURN.keys = {}; turnDefaults(+$("tdir").value); renderTurnKeys();
   turnStartYaw(); turnSync("rate"); $("theading").value = ""; turnShape();
   $("tbest").disabled = bestRate(a, b) === null;
   $("turndlg").showModal();
@@ -4002,7 +3995,6 @@ function openTurnFor(b) {
       $("theading").value = +b.r.heading;
       $("tswingmode").value = b.r.swing ? "swing" : "perfect";
       if (b.r.swing) $("tswing").value = +b.r.swing;
-      TURN.oldGain = b.r.gain;
     }
   }
   TURN.keys = {}; turnDefaults(+$("tdir").value); renderTurnKeys(); turnSync("rate"); turnShape();
@@ -4031,7 +4023,6 @@ $("turndlg").querySelector("form").addEventListener("submit", e => {
     shape: $("tshape").value, after: $("tafter").value, keys, offset: +$("toffset").value || 0,
     heading: turnStraight() ? (isFinite(heading) ? heading : headingAt(+$("tfrom").value)) : null,
     swing: turnStraight() && $("tswingmode").value === "swing" ? Math.min(90, Math.max(0.5, +$("tswing").value || 5)) : null,
-    gain: null,  // always the most speed (replays smooth the camera)
     start_yaw: isFinite(start) && start !== TURN.startYaw ? start : null });  // untouched: the exact current yaw
 });
 

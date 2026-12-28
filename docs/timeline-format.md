@@ -256,23 +256,8 @@ that look smoother, every tick still gaining the most there is, with the path we
 "strafe": [ { "from": 300, "to": 340, "heading": 87.5, "swing": 5 } ]
 ```
 
-**Gain: a smooth swing** (the editor no longer makes these: replays smooth the camera on auto-strafe instead,
-at the full speed; timelines that have one still play it). A swing is still a zigzag: every tick turns the most there is (atan(30/speed)),
-one way or the other, so the yaw has a corner at each switch. With a `gain` as well (how much of the most
-speed gain to keep, 75 to 100 percent) the turn rate changes by at most a step a tick instead: it speeds up to
-the most, brakes in time to stop turning at ±swing, and goes on through zero to turn the other way, so the
-direction, and the view, which looks along it, follow a smooth curve. Turning less than the most takes the
-wish direction short of square to the velocity, some W besides A or D (the plugin sets forwardmove and
-sidemove to it), which adds less speed. 75 is the smoothest (the step a sine of that size needs); 100 is two
-whole turns a step, straight from one side's most to the other's: the most speed, the yaw zigzags as a plain
-swing's. The step for a gain g is that of "close to perfect" c = 1 − 2·√(1 − g/100), which keeps about
-1 − (1 − c)²/4 of the gain. It only smooths sweeps of more than about two ticks' turn (±5° at 1000 u/s is
-fine; at 300 u/s it takes ±17° or so), and only in the air. (A first version wrote `smooth`, how close to
-perfect from 0 to 100; it's read as the gain it keeps.)
-
-```json
-"strafe": [ { "from": 300, "to": 340, "heading": 87.5, "swing": 5, "gain": 90 } ]
-```
+A `gain` or `smooth` on a swing (older versions, which gave up speed to turn smoothly) is read and ignored,
+with a warning: the range now gains the most there is.
 
 Only the yaw input is chosen. Position and velocity still come from the engine
 alone, and the same state gives the same yaw, so runs stay bit-identical.

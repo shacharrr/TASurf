@@ -150,10 +150,6 @@ tick,yaw,pitch,forwardmove,sidemove,buttons
   swings: the plugin keeps the side it played the tick before until the direction is
   `swing` degrees past the heading. The baker writes version 5 only when there is
   one; plugins older than 0.13 refuse it.
-* `@strafe <from> <to> <offset> <heading> <swing> <gain>` (version 6): a swing that turns
-  smoothly, keeping `gain` percent (75 to 100) of the most speed gain. The plugin sets
-  forwardmove and sidemove (some W, and A or D) and looks along the velocity. Plugins
-  older than 0.14 refuse it.
 * `@autobhop` (version 4 and later): auto bhop. On a tick that starts in the air (not on a
   ladder, in water or in noclip) the plugin lets go of a held jump, so a tick that
   starts on the ground with jump held jumps (CS:S only jumps when jump wasn't held

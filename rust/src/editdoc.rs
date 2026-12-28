@@ -621,9 +621,6 @@ pub fn normalized(tl: &Timeline) -> Value {
                     if let Some(s) = r.swing {
                         o.insert("swing".into(), py::num(s));
                     }
-                    if let Some(s) = r.gain {
-                        o.insert("gain".into(), py::num(s));
-                    }
                     Value::Object(o)
                 })
                 .collect(),
@@ -814,9 +811,6 @@ pub fn apply_edits(doc: &Value, edits: &Value) -> Res<Value> {
             }
             if let Some(s) = opt(r, "swing") {
                 entry.insert("swing".into(), py::num(to_float(s)?));
-            }
-            if let Some(s) = opt(r, "gain") {
-                entry.insert("gain".into(), py::num(to_float(s)?));
             }
             out.push(Value::Object(entry));
         }
@@ -1031,7 +1025,7 @@ fn cut(ranges: &[Range], key: &str, a: i64, b: i64) -> Res<Vec<Range>> {
     Ok(out)
 }
 
-/// Sorted strafe ranges, touching ones with the same offset, heading, swing and gain joined.
+/// Sorted strafe ranges, touching ones with the same offset, heading and swing joined.
 fn merge_strafe(ranges: &[Range]) -> Res<Vec<Range>> {
     let mut kept = Vec::new();
     for r in ranges {
@@ -1058,12 +1052,6 @@ fn merge_strafe(ranges: &[Range]) -> Res<Vec<Range>> {
             None => Ok(None),
         }
     };
-    let gain = |r: &Range| -> Res<Option<f64>> {
-        match opt(r, "gain") {
-            Some(v) => to_float(v).map(Some),
-            None => Ok(None),
-        }
-    };
     let mut out: Vec<Range> = Vec::new();
     for r in kept {
         let join = match out.last() {
@@ -1072,7 +1060,6 @@ fn merge_strafe(ranges: &[Range]) -> Res<Vec<Range>> {
                     && offset(&r)? == offset(last)?
                     && heading(&r)? == heading(last)?
                     && swing(&r)? == swing(last)?
-                    && gain(&r)? == gain(last)?
             }
             None => false,
         };
@@ -1286,7 +1273,6 @@ pub fn freeze_strafe(
     end: i64,
     yaws: &[f64],
     sides: Option<&[f64]>,
-    fwds: Option<&[f64]>,
 ) -> Res<Edits> {
     let length = edits.length;
     if !(0 <= first && first < end && end <= length) || (yaws.len() as i64) < end - first {
@@ -1321,37 +1307,11 @@ pub fn freeze_strafe(
             }
         }
         let mut ranges = edits.keys.clone();
-        let cuts: &[&str] = if fwds.is_some() { &["moveleft", "moveright", "forward", "back"] } else { &["moveleft", "moveright"] };
-        for k in cuts {
+        for k in ["moveleft", "moveright"] {
             ranges = cut(&ranges, k, first, end)?;
         }
-        if let Some(fwds) = fwds {
-            // a swing with a gain: every tick as hard as it was pressed
-            if (fwds.len() as i64) < end - first {
-                return err("freeze: the run doesn't cover those ticks");
-            }
-            for t in first..end {
-                let (side, fwd) = (sides[(t - first) as usize], fwds[(t - first) as usize]);
-                if side != 0.0 {
-                    let mut r = Map::new();
-                    r.insert("key".into(), Value::String((if side < 0.0 { "moveleft" } else { "moveright" }).into()));
-                    r.insert("from".into(), ival(t));
-                    r.insert("to".into(), ival(t + 1));
-                    r.insert("value".into(), py::num(side.abs()));
-                    ranges.push(r);
-                }
-                if fwd > 0.0 {
-                    let mut r = Map::new();
-                    r.insert("key".into(), Value::String("forward".into()));
-                    r.insert("from".into(), ival(t));
-                    r.insert("to".into(), ival(t + 1));
-                    r.insert("value".into(), py::num(fwd));
-                    ranges.push(r);
-                }
-            }
-        }
         let at = |t: i64| sides[(t - first) as usize];
-        let mut t = if fwds.is_some() { end } else { first };
+        let mut t = first;
         while t < end {
             let side = at(t);
             let mut u = t + 1;
@@ -1498,7 +1458,6 @@ pub fn make_turn(
     offset: f64,
     heading: Option<f64>,
     swing: Option<f64>,
-    gain: Option<f64>,
 ) -> Res<Edits> {
     let length = edits.length;
     if !(0 <= first && first < last && last <= length - 1) {
@@ -1524,11 +1483,6 @@ pub fn make_turn(
             return err("turn: a swing is for straight auto-strafe, more than 0 and at most 90 degrees");
         }
     }
-    if let Some(g) = gain {
-        if swing.is_none() || !(75.0..=100.0).contains(&g) {
-            return err("turn: a gain goes with a swing: how much of the most speed gain to keep, 75 to 100");
-        }
-    }
     let mut strafe = cut_strafe(&edits.strafe, first, last + 1);
     let mut turns = cut_strafe(&edits.turns, first, last + 1);
     let out: Vec<TK>;
@@ -1543,9 +1497,6 @@ pub fn make_turn(
         }
         if let Some(s) = swing {
             r.insert("swing".into(), py::num(s));
-        }
-        if let Some(g) = gain {
-            r.insert("gain".into(), py::num(g));
         }
         strafe.push(r);
         strafe = merge_strafe(&strafe)?;
@@ -1750,15 +1701,10 @@ pub fn apply_op(edits: &Edits, op: &Map<String, Value>) -> Res<(Edits, String)> 
                 Some(s) => Some(to_float(s)?),
                 None => None,
             };
-            let gain = match opt(op, "gain") {
-                Some(s) => Some(to_float(s)?),
-                None => None,
-            };
-            let new = make_turn(edits, a, b, rate, &shape, keys, &after, start, offset, heading, swing, gain)?;
+            let new = make_turn(edits, a, b, rate, &shape, keys, &after, start, offset, heading, swing)?;
             if shape.as_str() == Some("auto") {
                 let straight = heading.map(|h| format!(" straight at {}°", py::g(h))).unwrap_or_default()
-                    + &swing.map(|s| format!(", swinging ±{}°", py::g(s))).unwrap_or_default()
-                    + &gain.map(|g| format!(" smoothly, keeping {}% of the speed gain", py::g(g))).unwrap_or_default();
+                    + &swing.map(|s| format!(", swinging ±{}°", py::g(s))).unwrap_or_default();
                 let past = if offset != 0.0 { format!(", {}° past the max-gain angle", py::g_signed(offset)) } else { String::new() };
                 let how = if heading.is_some() {
                     "the game picks A or D and aims from the real velocity"

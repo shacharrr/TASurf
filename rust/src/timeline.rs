@@ -93,7 +93,6 @@ pub struct StrafeRange {
     pub index: usize,
     pub heading: Option<f64>, // straight: the direction to keep going (world yaw); the plugin picks A or D
     pub swing: Option<f64>,   // straight: keep a side until the direction is this many degrees past the heading
-    pub gain: Option<f64>,    // with a swing: keep this much of the most speed gain (75 to 100 percent), smoothly
 }
 
 /// A turn the editor's Turn made as a curve. The yaw keyframes are what plays; this only names the stretch they
@@ -572,7 +571,7 @@ fn parse_strafe(raw: &Value, length: i64) -> Res<Vec<StrafeRange>> {
         if is_comment(r) {
             continue;
         }
-        let (mut heading, mut swing, mut gain) = (None, None, None);
+        let (mut heading, mut swing) = (None, None);
         let (start, end, offset) = if let Some(a) = r.as_array() {
             if a.len() != 2 && a.len() != 3 {
                 return err(format!("{}: expected [from, to] or [from, to, offset], got {}", ctx, py::repr_value(r)));
@@ -593,21 +592,6 @@ fn parse_strafe(raw: &Value, length: i64) -> Res<Vec<StrafeRange>> {
                 }
                 swing = Some(s);
             }
-            if let Some(g) = d.get("gain").filter(|g| !g.is_null()) {
-                gain = Some(num(g, &format!("{}.gain", ctx))?);
-            } else if let Some(m) = d.get("smooth").filter(|m| !m.is_null()) {
-                // as a first version had it: how close to perfect, 0 to 100
-                let short = 1.0 - num(m, &format!("{}.smooth", ctx))? / 100.0; // how far from perfect
-                gain = Some(100.0 * (1.0 - 0.25 * short * short));
-            }
-            if let Some(g) = gain {
-                if swing.is_none() {
-                    return err(format!("{}.gain: only with a swing (how far it sweeps)", ctx));
-                }
-                if !(75.0..=100.0).contains(&g) {
-                    return err(format!("{}.gain: how much of the most speed gain to keep, 75 to 100 (percent)", ctx));
-                }
-            }
             (d["from"].clone(), d["to"].clone(), d.get("offset").cloned().unwrap_or(py::num(0.0)))
         };
         let start = int(&start, &format!("{}.from", ctx))?;
@@ -622,7 +606,7 @@ fn parse_strafe(raw: &Value, length: i64) -> Res<Vec<StrafeRange>> {
         if !(-90.0..=90.0).contains(&offset) {
             return err(format!("{}.offset: must be between -90 and 90 degrees", ctx));
         }
-        out.push(StrafeRange { start, end, offset, index: i, heading, swing, gain });
+        out.push(StrafeRange { start, end, offset, index: i, heading, swing });
     }
     out.sort_by_key(|r| r.start);
     for w in out.windows(2) {
@@ -846,6 +830,15 @@ pub fn parse_timeline(obj: &Value, path: Option<&Path>, start_search_dirs: &[Pat
                 a.tick,
                 b.tick,
                 py::fixed(a.value + (py::fmod(b.value - a.value + 180.0, 360.0) - 180.0), 1)
+            ));
+        }
+    }
+    for (i, r) in d.get("strafe").and_then(Value::as_array).into_iter().flatten().enumerate() {
+        if ["gain", "smooth"].iter().any(|k| r.get(k).is_some_and(|v| !v.is_null())) {
+            // from before 0.17
+            tl.warnings.push(format!(
+                "strafe[{}]: auto-strafe no longer gives up speed to turn smoothly, so this range now gains the most there is and can end somewhere else",
+                i
             ));
         }
     }

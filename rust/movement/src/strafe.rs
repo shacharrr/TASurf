@@ -1,6 +1,6 @@
 //! What an auto-strafe tick plays, from the velocity it starts with (the plugin's strafe.sp: same rules).
 
-use crate::buttons::{BACK, FORWARD, JUMP, LEFT, RIGHT, SIDES, WASD};
+use crate::buttons::{JUMP, LEFT, RIGHT, SIDES};
 use crate::math::{heading, speed2d, wrap, Vec3};
 use crate::player::{wish, Command, Player, Settings, AIR_SPEED_CAP, DUCK_SPEED};
 
@@ -20,8 +20,6 @@ pub struct Strafe {
     pub heading: Option<f64>,
     /// How far each swing goes past the heading, in degrees; None: a tick or two.
     pub swing: Option<f64>,
-    /// A smooth swing: how close to the most turn, 0 (a sine) to 1.
-    pub smooth: Option<f64>,
 }
 
 /// What the ticks before leave for the next one's aim.
@@ -31,8 +29,6 @@ pub struct Before {
     pub yaw: f64,
     /// The sidemove it played.
     pub side: f64,
-    /// Where the player was going as it started.
-    pub heading: Option<f64>,
 }
 
 impl Input {
@@ -43,10 +39,6 @@ impl Input {
             cmd.buttons &= !JUMP;
         }
         let Some(strafe) = self.strafe else { return cmd };
-        if let Some((forward, side, yaw)) = strafe.smooth_swing(player, cmd.side, before) {
-            let keys = if forward > 0.0 { FORWARD } else { 0 } | if side < 0.0 { LEFT } else { RIGHT };
-            return Command { yaw, forward, side, buttons: cmd.buttons & !WASD | keys };
-        }
         if let Some(heading) = strafe.heading {
             let side = straight_side(player.vel, cmd.side, heading, strafe.swing, before.side);
             if side != cmd.side {
@@ -77,41 +69,6 @@ fn straight_side(vel: Vec3, side: f64, towards: f64, swing: Option<f64>, before:
         -side.abs()
     } else {
         side.abs()
-    }
-}
-
-impl Strafe {
-    /// A smooth swing's forwardmove, sidemove and yaw, in the air with a side key and speed. The turn rate changes by
-    /// at most a step a tick: it speeds up, holds, or brakes in time to stop at the edge of the sweep.
-    fn smooth_swing(&self, player: &Player, side: f64, before: &Before) -> Option<(f64, f64, f64)> {
-        let (Some(towards), Some(swing), Some(smooth)) = (self.heading, self.swing, self.smooth) else { return None };
-        let (size, speed) = (side.abs(), speed2d(player.vel));
-        if size == 0.0 || speed < 1.0 || player.ground {
-            return None;
-        }
-        let going = heading(player.vel);
-        let off = wrap(going - towards);
-        let most = (AIR_SPEED_CAP / speed).atan().to_degrees();
-        let sine = (most * most / swing).min(2.0 * most);
-        let step = sine + smooth * (2.0 * most - sine);
-        let way = if before.side < 0.0 || (before.side == 0.0 && off < 0.0) { 1.0 } else { -1.0 }; // 1: turning left (A)
-        let rate = before.heading.map_or(0.0, |h| way * wrap(going - h));
-        let ahead = swing - way * off;
-        let stopping = |rate: f64| {
-            let n = if rate > 0.0 { (rate / step).floor() } else { 0.0 };
-            n * rate - step * n * (n + 1.0) / 2.0
-        };
-        let faster = most.min(rate + step);
-        let next = if ahead >= faster + stopping(faster) {
-            faster
-        } else if rate >= step && ahead >= rate + stopping(rate) {
-            rate
-        } else {
-            rate - step
-        };
-        let turn = way * next.clamp(-most, most);
-        let cos = ((AIR_SPEED_CAP - speed * turn.abs().to_radians().tan()) / speed).clamp(0.0, 1.0);
-        Some((size * cos, if turn > 0.0 { -size } else { size } * (1.0 - cos * cos).sqrt(), going))
     }
 }
 
@@ -156,18 +113,14 @@ fn aim(player: &Player, cmd: &Command, set: &Settings, offset: f64, turn: f64) -
 }
 
 /// Whether two ticks hold different buttons, not counting those auto-strafe picks itself.
-pub fn other_buttons_differ(strafe: Option<Strafe>, swinging: bool, played: i32, wanted: i32) -> bool {
+pub fn other_buttons_differ(strafe: Option<Strafe>, played: i32, wanted: i32) -> bool {
     let straight = strafe.is_some_and(|s| s.heading.is_some());
-    if swinging {
-        played & !WASD != wanted & !WASD
-    } else if straight {
+    if straight {
         played & !SIDES != wanted & !SIDES || (played & SIDES != 0) != (wanted & SIDES != 0)
     } else {
         played != wanted
     }
 }
-
-const _: () = assert!(WASD == FORWARD | BACK | SIDES);
 
 #[cfg(test)]
 mod tests {
@@ -186,7 +139,7 @@ mod tests {
         bounce: 0.0,
         bunnyhop: 1.0,
     };
-    const NOTHING: Before = Before { yaw: 0.0, side: 0.0, heading: None };
+    const NOTHING: Before = Before { yaw: 0.0, side: 0.0 };
 
     fn flying(speed: f64) -> Player {
         Player::at([0.0; 3], [speed, 0.0, 0.0], false)
@@ -194,7 +147,7 @@ mod tests {
     fn input(side: f64, strafe: Strafe) -> Input {
         Input { hand: Command { yaw: 0.0, forward: 0.0, side, buttons: if side < 0.0 { LEFT } else { RIGHT } }, strafe: Some(strafe) }
     }
-    const BEST: Strafe = Strafe { offset: 0.0, heading: None, swing: None, smooth: None };
+    const BEST: Strafe = Strafe { offset: 0.0, heading: None, swing: None };
 
     #[test]
     fn auto_strafe_gains_all_a_tick_can() {
@@ -224,7 +177,7 @@ mod tests {
         (0..ticks)
             .map(|_| {
                 let cmd = input(400.0, strafe).play(&p, &before, &SET, false);
-                before = Before { yaw: 0.0, side: cmd.side, heading: Some(heading(p.vel)) };
+                before = Before { yaw: 0.0, side: cmd.side };
                 p.tick(&world, &SET, &cmd);
                 (cmd.side, p.vel)
             })
@@ -286,17 +239,6 @@ mod tests {
         assert!((speed2d(straight[399].1) - most).abs() < 1e-3 && (speed2d(swinging[399].1) - most).abs() < 1e-3);
         assert!(switches(&swinging) * 2 < switches(&straight));
         assert!((4.0..4.0 + 1.72).contains(&farthest(&swinging)), "a tick's turn past the swing at most");
-    }
-
-    #[test]
-    fn a_smooth_swing_turns_evenly() {
-        for (smooth, least) in [(0.0, 0.7), (0.5, 0.9), (1.0, 0.999)] {
-            let line = fly(Strafe { heading: Some(0.0), swing: Some(6.0), smooth: Some(smooth), ..BEST }, 1500.0, 600);
-            // once it swings evenly: how much of the most speed it gains
-            let gained = (speed2d(line[599].1).powi(2) - speed2d(line[99].1).powi(2)) / (900.0 * 500.0);
-            assert!(gained > least, "{smooth}: {gained}");
-            assert!(farthest(&line[100..]) < 6.05, "{smooth}");
-        }
     }
 
     #[test]

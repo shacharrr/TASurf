@@ -20,7 +20,6 @@ pub const BAKED_VERSION_STRAFE: i64 = 2; // @strafe lines: the plugin aims those
 pub const BAKED_VERSION_STRAIGHT: i64 = 3; // @strafe lines with a heading: the plugin also picks A or D, to keep going that way
 pub const BAKED_VERSION_AUTOBHOP: i64 = 4; // @autobhop: the plugin lets a held jump go in the air, so it jumps again on landing
 pub const BAKED_VERSION_SWING: i64 = 5; // @strafe lines with a heading and a swing: a side is kept until the direction is that far past
-pub const BAKED_VERSION_GAIN: i64 = 6; // and a gain: the swing turns smoothly, keeping that much of the most speed gain (percent)
 pub const COLUMNS: &str = "tick,yaw,pitch,forwardmove,sidemove,buttons";
 pub const VIEW_PITCH_PER_LINE: usize = 16; // values on one @view_pitch line
 
@@ -176,9 +175,7 @@ pub fn render_baked(tl: &Timeline, inputs: &[TickInput]) -> String {
 }
 
 pub fn render_baked_with(tl: &Timeline, inputs: &[TickInput], camera: Option<&BTreeMap<usize, f64>>) -> String {
-    let version = if tl.strafe.iter().any(|r| r.gain.is_some()) {
-        BAKED_VERSION_GAIN
-    } else if tl.strafe.iter().any(|r| r.swing.is_some()) {
+    let version = if tl.strafe.iter().any(|r| r.swing.is_some()) {
         BAKED_VERSION_SWING
     } else if tl.autobhop {
         BAKED_VERSION_AUTOBHOP
@@ -208,7 +205,6 @@ pub fn render_baked_with(tl: &Timeline, inputs: &[TickInput], camera: Option<&BT
         format!("@strafe {} {} {}", r.start, r.end, f6(r.offset))
             + &r.heading.map(|h| format!(" {}", f6(h))).unwrap_or_default()
             + &r.swing.map(|s| format!(" {}", f6(s))).unwrap_or_default()
-            + &r.gain.map(|s| format!(" {}", f6(s))).unwrap_or_default()
     }));
     body.push(COLUMNS.to_string());
     body.extend(inputs.iter().map(|ti| {
@@ -370,7 +366,7 @@ pub struct BakedFile {
     pub settings: Vec<(String, String)>,
     pub start: Vec<(String, Vec<String>)>,
     pub inputs: Vec<TickInput>,
-    pub strafe: Vec<(i64, i64, f64, Option<f64>, Option<f64>, Option<f64>)>, // (from, to, offset, heading of a straight range, swing, gain)
+    pub strafe: Vec<(i64, i64, f64, Option<f64>, Option<f64>)>, // (from, to, offset, heading of a straight range, swing)
     pub view_pitch: Option<Vec<f64>>,  // one per tick, or None (replays show the run's pitch)
     pub autobhop: bool,
     pub view_yaw: Option<BTreeMap<usize, f64>>, // the camera replays show on these ticks (the rest: the yaw played)
@@ -399,7 +395,7 @@ pub fn read_baked(text: &str) -> Res<BakedFile> {
     let mut settings: Vec<(String, String)> = Vec::new();
     let mut start: Vec<(String, Vec<String>)> = Vec::new();
     let mut inputs: Vec<TickInput> = Vec::new();
-    let mut strafe: Vec<(i64, i64, f64, Option<f64>, Option<f64>, Option<f64>)> = Vec::new();
+    let mut strafe: Vec<(i64, i64, f64, Option<f64>, Option<f64>)> = Vec::new();
     let mut view_pitch: Vec<f64> = Vec::new();
     let mut view_yaw: BTreeMap<usize, f64> = BTreeMap::new();
     let mut autobhop = false;
@@ -422,14 +418,13 @@ pub fn read_baked(text: &str) -> Res<BakedFile> {
                 put(&mut start, part(1)?, parts[2..].iter().map(|s| s.to_string()).collect());
             } else if tag == "autobhop" && parts.len() == 1 {
                 autobhop = true;
-            } else if tag == "strafe" && (4..=7).contains(&parts.len()) {
+            } else if tag == "strafe" && (4..=6).contains(&parts.len()) {
                 strafe.push((
                     ctx_err(py::parse_int(parts[1]))?,
                     ctx_err(py::parse_int(parts[2]))?,
                     ctx_err(py::parse_float(parts[3]))?,
                     if parts.len() >= 5 { Some(ctx_err(py::parse_float(parts[4]))?) } else { None },
                     if parts.len() >= 6 { Some(ctx_err(py::parse_float(parts[5]))?) } else { None },
-                    if parts.len() == 7 { Some(ctx_err(py::parse_float(parts[6]))?) } else { None },
                 ));
             } else if tag == "view_pitch" && parts.len() >= 3 {
                 if ctx_err(py::parse_int(parts[1]))? != view_pitch.len() as i64 {
@@ -481,20 +476,18 @@ pub fn read_baked(text: &str) -> Res<BakedFile> {
         BAKED_VERSION_STRAIGHT,
         BAKED_VERSION_AUTOBHOP,
         BAKED_VERSION_SWING,
-        BAKED_VERSION_GAIN,
     ];
     let version = match versions.iter().find(|v| format.as_deref() == Some(format!("{} {}", BAKED_FORMAT, v).as_str())) {
         Some(v) => *v,
         None => {
             return err(format!(
-                "not a {} {}, {}, {}, {}, {} or {} file",
+                "not a {} {}, {}, {}, {} or {} file",
                 BAKED_FORMAT,
                 BAKED_VERSION,
                 BAKED_VERSION_STRAFE,
                 BAKED_VERSION_STRAIGHT,
                 BAKED_VERSION_AUTOBHOP,
-                BAKED_VERSION_SWING,
-                BAKED_VERSION_GAIN
+                BAKED_VERSION_SWING
             ))
         }
     };
@@ -506,9 +499,6 @@ pub fn read_baked(text: &str) -> Res<BakedFile> {
     }
     if strafe.iter().any(|r| r.4.is_some()) && version < BAKED_VERSION_SWING {
         return err(format!("@strafe with a swing needs {} {}", BAKED_FORMAT, BAKED_VERSION_SWING));
-    }
-    if strafe.iter().any(|r| r.5.is_some()) && version < BAKED_VERSION_GAIN {
-        return err(format!("@strafe with a swing's gain needs {} {}", BAKED_FORMAT, BAKED_VERSION_GAIN));
     }
     if autobhop && version < BAKED_VERSION_AUTOBHOP {
         return err(format!("@autobhop needs {} {}", BAKED_FORMAT, BAKED_VERSION_AUTOBHOP));

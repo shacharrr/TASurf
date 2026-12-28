@@ -152,7 +152,7 @@ fn ramp(name: &str) {
             play(&problem, |t, _| Command { yaw: between(&knots, apart, t), ..hand(t) }),
         );
     }
-    let best = Strafe { offset: 0.0, heading: None, swing: None, smooth: None };
+    let best = Strafe { offset: 0.0, heading: None, swing: None };
     let mut side = human[0].cmd.side;
     show(
         "Its A and D with today's auto-strafe",
@@ -165,7 +165,7 @@ fn ramp(name: &str) {
             } else {
                 side = cmd.side;
             }
-            Input { hand: cmd, strafe: Some(best) }.play(p, &Before { yaw: cmd.yaw, side: 0.0, heading: None }, &path.set, false)
+            Input { hand: cmd, strafe: Some(best) }.play(p, &Before { yaw: cmd.yaw, side: 0.0 }, &path.set, false)
         }),
     );
 
@@ -290,19 +290,18 @@ fn air() {
         let ticks = 128;
         println!("\n### Straight on for {ticks} ticks from {speed:.0} u/s: at most {:.0}\n", (speed * speed + 900.0 * ticks as f64).sqrt());
         println!("| Way | Speed | Degrees off | Yaw jerk | Turns back |\n|---|---|---|---|---|");
-        let auto = |name: &str, swing: Option<f64>, smooth: Option<f64>| {
-            let mut before = Before { yaw: 0.0, side: 0.0, heading: None };
-            let strafe = Strafe { offset: 0.0, heading: Some(0.0), swing, smooth };
+        let auto = |name: &str, swing: Option<f64>| {
+            let mut before = Before { yaw: 0.0, side: 0.0 };
+            let strafe = Strafe { offset: 0.0, heading: Some(0.0), swing };
             let line = fly(speed, ticks, &mut |_, p| {
                 let cmd = Input { hand: key(400.0, 0.0), strafe: Some(strafe) }.play(p, &before, &set, false);
-                before = Before { yaw: 0.0, side: cmd.side, heading: Some(heading(p.vel)) };
+                before = Before { yaw: 0.0, side: cmd.side };
                 cmd
             });
             show(name, &line, 0.0);
         };
-        auto("Today's auto-strafe, straight", None, None);
-        auto("Today's auto-strafe, swinging 8 degrees", Some(8.0), None);
-        auto("Today's auto-strafe, smooth swing, gain 85%", Some(8.0), Some(1.0 - 2.0 * (0.15f64).sqrt()));
+        auto("Today's auto-strafe, straight", None);
+        auto("Today's auto-strafe, swinging 8 degrees", Some(8.0));
         for apart in [16.0, 32.0] {
             // yaw keys at each A/D switch, turning at the best rate in between, as a person sets them
             let swing = (30.0f64 / speed).atan().to_degrees() * apart / 2.0;
@@ -338,8 +337,8 @@ fn air() {
             }),
             turn,
         );
-        let best = Strafe { offset: 0.0, heading: None, swing: None, smooth: None };
-        let nothing = Before { yaw: 0.0, side: 0.0, heading: None };
+        let best = Strafe { offset: 0.0, heading: None, swing: None };
+        let nothing = Before { yaw: 0.0, side: 0.0 };
         show(
             "Today's auto-strafe, holding A",
             &fly(speed, ticks, &mut |_, p| Input { hand: key(-400.0, 0.0), strafe: Some(best) }.play(p, &nothing, &set, false)),
@@ -410,7 +409,7 @@ fn goliath() {
             play(&problem, |t, _| Command { yaw: 180.0, forward: 0.0, side: if t < to_ramp { 0.0 } else { side }, buttons: 0 }),
         );
     }
-    let strafe = Strafe { offset: 0.0, heading: Some(180.0), swing: None, smooth: None };
+    let strafe = Strafe { offset: 0.0, heading: Some(180.0), swing: None };
     show(
         "Today's auto-strafe, straight along the ramp",
         1,
@@ -418,7 +417,7 @@ fn goliath() {
         play(&problem, |_, p| {
             Input { hand: Command { yaw: 180.0, forward: 0.0, side: 400.0, buttons: 0 }, strafe: Some(strafe) }.play(
                 p,
-                &Before { yaw: 180.0, side: 0.0, heading: None },
+                &Before { yaw: 180.0, side: 0.0 },
                 &set,
                 false,
             )

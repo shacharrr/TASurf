@@ -23,7 +23,6 @@ BAKED_VERSION_STRAFE = 2    # @strafe lines: the plugin aims those ticks itself
 BAKED_VERSION_STRAIGHT = 3  # @strafe lines with a heading: the plugin also picks A or D, to keep going that way
 BAKED_VERSION_AUTOBHOP = 4  # @autobhop: the plugin lets a held jump go in the air, so it jumps again on landing
 BAKED_VERSION_SWING = 5     # @strafe lines with a heading and a swing: a side is kept until the direction is that far past
-BAKED_VERSION_GAIN = 6      # and a gain: the swing turns smoothly, keeping that much of the most speed gain (percent)
 COLUMNS = "tick,yaw,pitch,forwardmove,sidemove,buttons"
 VIEW_PITCH_PER_LINE = 16    # values on one @view_pitch line
 
@@ -120,8 +119,7 @@ def _setting_str(v) -> str:
 def render_baked(tl: Timeline, inputs: list[TickInput], camera: dict[int, float] | None = None) -> str:
     """camera: the yaw replays show on auto-strafe, {tick: yaw} (camera.camera_yaws, from a run of these inputs), baked
     as @view_yaw lines; like @view_pitch they aren't hashed, so the file's hash is the same with them or without."""
-    version = (BAKED_VERSION_GAIN if any(r.gain is not None for r in tl.strafe)
-               else BAKED_VERSION_SWING if any(r.swing is not None for r in tl.strafe)
+    version = (BAKED_VERSION_SWING if any(r.swing is not None for r in tl.strafe)
                else BAKED_VERSION_AUTOBHOP if tl.autobhop
                else BAKED_VERSION_STRAIGHT if any(r.heading is not None for r in tl.strafe)
                else BAKED_VERSION_STRAFE if tl.strafe else BAKED_VERSION)
@@ -140,7 +138,7 @@ def render_baked(tl: Timeline, inputs: list[TickInput], camera: dict[int, float]
     # with a heading: the plugin picks A or D each tick to keep going that way (straight)
     # with a swing as well: the side is kept until the direction has swung that far past the heading
     body += [f"@strafe {r.start} {r.end} {f6(r.offset)}" + ("" if r.heading is None else f" {f6(r.heading)}")
-             + ("" if r.swing is None else f" {f6(r.swing)}") + ("" if r.gain is None else f" {f6(r.gain)}")
+             + ("" if r.swing is None else f" {f6(r.swing)}")
              for r in tl.strafe]
     body.append(COLUMNS)
     body += [f"{ti.tick},{f32r(ti.yaw)},{f32r(ti.pitch)},{f32r(ti.forwardmove)},{f32r(ti.sidemove)},{ti.buttons}"
@@ -238,7 +236,7 @@ class BakedFile:
     settings: dict[str, str]
     start: dict[str, list[str]]
     inputs: list[TickInput]
-    strafe: list[tuple] = None  # (from, to, offset), + heading for a straight range, + swing, + gain
+    strafe: list[tuple] = None  # (from, to, offset), + heading for a straight range, + swing
     view_pitch: list[float] | None = None  # one per tick, or None (replays show the run's pitch)
     autobhop: bool = False
     view_yaw: dict[int, float] | None = None  # the camera replays show on these ticks (the rest: the yaw played)
@@ -294,11 +292,10 @@ def read_baked(text: str) -> BakedFile:
         else:
             yaw, pitch, fwd, side = (float(c) for c in cols[1:5])
         inputs.append(TickInput(tick, yaw, pitch, fwd, side, int(cols[5])))
-    versions = (BAKED_VERSION, BAKED_VERSION_STRAFE, BAKED_VERSION_STRAIGHT, BAKED_VERSION_AUTOBHOP, BAKED_VERSION_SWING,
-                BAKED_VERSION_GAIN)
+    versions = (BAKED_VERSION, BAKED_VERSION_STRAFE, BAKED_VERSION_STRAIGHT, BAKED_VERSION_AUTOBHOP, BAKED_VERSION_SWING)
     if header.get("format") not in [f"{BAKED_FORMAT} {v}" for v in versions]:
         raise TimelineError(f"not a {BAKED_FORMAT} {BAKED_VERSION}, {BAKED_VERSION_STRAFE}, {BAKED_VERSION_STRAIGHT}, "
-                            f"{BAKED_VERSION_AUTOBHOP}, {BAKED_VERSION_SWING} or {BAKED_VERSION_GAIN} file")
+                            f"{BAKED_VERSION_AUTOBHOP} or {BAKED_VERSION_SWING} file")
     version = int(header["format"].split(" ")[1])
     if strafe and version < BAKED_VERSION_STRAFE:
         raise TimelineError(f"@strafe needs {BAKED_FORMAT} {BAKED_VERSION_STRAFE}")
@@ -306,8 +303,6 @@ def read_baked(text: str) -> BakedFile:
         raise TimelineError(f"@strafe with a heading needs {BAKED_FORMAT} {BAKED_VERSION_STRAIGHT}")
     if any(len(r) >= 5 for r in strafe) and version < BAKED_VERSION_SWING:
         raise TimelineError(f"@strafe with a swing needs {BAKED_FORMAT} {BAKED_VERSION_SWING}")
-    if any(len(r) == 6 for r in strafe) and version < BAKED_VERSION_GAIN:
-        raise TimelineError(f"@strafe with a swing's gain needs {BAKED_FORMAT} {BAKED_VERSION_GAIN}")
     if autobhop and version < BAKED_VERSION_AUTOBHOP:
         raise TimelineError(f"@autobhop needs {BAKED_FORMAT} {BAKED_VERSION_AUTOBHOP}")
     if int(header["ticks"]) != len(inputs):

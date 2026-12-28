@@ -72,7 +72,7 @@
   // ---------------------------------------------------------------- the inputs and where to start
   // this timeline's inputs, a row a tick, as the baker makes them: yaw (unwrapped), forward, side, buttons, then an
   // auto-strafe range's offset, heading, swing and how close to perfect it turns (NaN: none)
-  const IN_ROW = 8;
+  const IN_ROW = 7;
   function inputsNow() {
     const n = S.norm.length, rows = new Float64Array(n * IN_ROW);
     const each = (r, f) => { for (let t = Math.max(0, r.from); t < Math.min(n, r.to); t++) f(t * IN_ROW); };
@@ -88,7 +88,6 @@
         rows[at + 4] = +r.offset || 0;
         if (given(r.heading)) rows[at + 5] = +r.heading;
         if (given(r.swing)) rows[at + 6] = +r.swing;
-        if (given(r.gain)) rows[at + 7] = 1 - 2 * Math.sqrt(Math.max(0, 1 - r.gain / 100));  // from the gain it keeps (percent) to how close to the most turn
       });
     }
     return { n, rows };

@@ -275,37 +275,12 @@ class AutoStrafeTest(unittest.TestCase):
                 parse_timeline(dict(OPS, strafe=bad))
             self.assertIn(why, str(e.exception))
 
-    def test_swing_gain_parses_bakes_turns_and_freezes(self):
-        tl = parse_timeline(dict(OPS, strafe=[{"from": 40, "to": 70, "heading": 87.5, "swing": 6, "gain": 90}]))
-        self.assertEqual(tl.strafe[0].gain, 90.0)
-        text = render_baked(tl, bake_inputs(tl))
-        self.assertIn("@format tasurf-baked 6", text)
-        self.assertIn("@strafe 40 70 0.000000 87.500000 6.000000 90.000000\n", text)
-        self.assertEqual(read_baked(text).strafe, [(40, 70, 0.0, 87.5, 6.0, 90.0)])
-        with self.assertRaises(TimelineError) as e:
-            read_baked(text.replace("@format tasurf-baked 6", "@format tasurf-baked 5"))
-        self.assertIn("@strafe with a swing's gain needs tasurf-baked 6", str(e.exception))
-        self.assertEqual(normalized(tl)["strafe"][0]["gain"], 90.0)
-        # the first version's smooth (how close to perfect) reads as the gain it keeps: 0 is the smoothest, 75%
-        old = parse_timeline(dict(OPS, strafe=[{"from": 40, "to": 70, "heading": 87.5, "swing": 6, "smooth": 0}]))
-        self.assertEqual(old.strafe[0].gain, 75.0)
-        for bad, why in (({"from": 40, "to": 70, "heading": 1, "gain": 90}, "only with a swing"),
-                         ({"from": 40, "to": 70, "heading": 1, "swing": 6, "gain": 70}, "75 to 100")):
-            with self.assertRaises(TimelineError) as e:
-                parse_timeline(dict(OPS, strafe=[bad]))
-            self.assertIn(why, str(e.exception))
-        edits = {k: v for k, v in normalized(parse_timeline(OPS)).items() if k in ("length", "yaw", "pitch", "keys", "strafe")}
-        new, msg = apply_op(edits, {"op": "turn", "from": 30, "to": 49, "rate": 0, "shape": "auto", "heading": 10.0,
-                                    "swing": 6, "gain": 92.5})
-        self.assertEqual(new["strafe"], [{"from": 30, "to": 50, "offset": 0.0, "heading": 10.0, "swing": 6.0, "gain": 92.5}])
-        self.assertIn("keeping 92.5% of the speed gain", msg)
-        # Freeze: every tick's A or D, and W, as hard as the game pressed them
-        sides = [-399.0, -399.5, 400.0, 398.0]
-        fwds = [28.5, 17.0, 0.0, 39.0]
-        frozen = freeze_strafe(new, 30, 34, [5.0] * 4, sides, fwds)
-        played = baked_ops(frozen)[30:34]
-        self.assertEqual([ti.sidemove for ti in played], sides)
-        self.assertEqual([ti.forwardmove for ti in played], fwds)
+    def test_a_range_that_gave_up_speed_to_turn_smoothly_opens_as_a_plain_swing(self):
+        for old in ({"gain": 90}, {"smooth": 0}):
+            tl = parse_timeline(dict(OPS, strafe=[{"from": 40, "to": 70, "heading": 87.5, "swing": 6, **old}]))
+            self.assertIn("strafe[0]: auto-strafe no longer gives up speed", tl.warnings[0])
+            self.assertEqual(normalized(tl)["strafe"], [{"from": 40, "to": 70, "offset": 0.0, "heading": 87.5, "swing": 6.0}])
+            self.assertIn("@strafe 40 70 0.000000 87.500000 6.000000\n", render_baked(tl, bake_inputs(tl)))
 
     def test_swing_parses_bakes_and_turns(self):
         doc = dict(OPS, strafe=[{"from": 40, "to": 70, "heading": 87.5, "swing": 6}])
@@ -534,8 +509,6 @@ class AutoStrafeTest(unittest.TestCase):
         self.assertIn('StrEqual(parts[2], "3")', baked)  # straight ranges (a heading)
         self.assertIn("bool AutoStrafe_Side(", (sp / "strafe.sp").read_text(encoding="utf-8"))
         self.assertIn("ti.strafeSwing > 0.0 && g_LastSidemove != 0.0", (sp / "strafe.sp").read_text(encoding="utf-8"))  # the swing
-        self.assertIn("bool AutoStrafe_Smooth(", (sp / "strafe.sp").read_text(encoding="utf-8"))  # the smooth swing
-        self.assertIn("(n == 7 && version >= 6)", baked)
         strafe = (sp / "strafe.sp").read_text(encoding="utf-8")
         self.assertIn("#define AIR_SPEED_CAP 30.0", strafe)  # the cap physics.py uses
         for cvar in ("sv_airaccelerate", "sv_accelerate", "sv_friction", "sv_stopspeed", "sv_maxspeed"):

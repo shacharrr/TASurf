@@ -39,7 +39,6 @@ const VIEW_PITCH_PLUGIN: [i64; 2] = [0, 9];
 const STRAIGHT_PLUGIN: [i64; 2] = [0, 11]; // the first that plays straight auto-strafe (@strafe with a heading)
 const AUTOBHOP_PLUGIN: [i64; 2] = [0, 12]; // the first that plays auto bhop (@autobhop, baked version 4)
 const SWING_PLUGIN: [i64; 2] = [0, 13]; // the first that plays a straight range's swing (baked version 5)
-const GAIN_PLUGIN: [i64; 2] = [0, 14]; // the first that plays a swing's gain (smooth turning, baked version 6)
 const THUMB_POINTS: usize = 240; // at most, along a timeline's path on the start screen (Editor::thumb)
 const VIEW_YAW_PLUGIN: [i64; 2] = [0, 15]; // the first that shows @view_yaw lines (older ones refuse the file, so they get none)
 const RENDER_PLUGIN: [i64; 2] = [0, 10]; // the first plugin that renders (render.sp) // the first plugin that plays @view_pitch lines (older ones refuse the file)
@@ -766,16 +765,7 @@ impl Editor {
             } else {
                 None
             };
-            // a swing with a gain: how hard it pressed W, too
-            let fwds = if opt(&r, "gain").is_some() {
-                match run.floats("forwardmove") {
-                    Ok(f) => Some(f[lo.min(f.len())..hi.min(f.len())].to_vec()),
-                    Err(e) => return Ok(Err(TlError(e))),
-                }
-            } else {
-                None
-            };
-            let new = match freeze_strafe(edits, from, to, &yaws[lo..hi], sides.as_deref(), fwds.as_deref()) {
+            let new = match freeze_strafe(edits, from, to, &yaws[lo..hi], sides.as_deref()) {
                 Ok(n) => n,
                 Err(e) => return Ok(Err(e)),
             };
@@ -915,7 +905,6 @@ impl Editor {
     fn plugin_too_old(&self, tl: &Timeline) -> Option<String> {
         let straight = tl.strafe.iter().any(|r| r.heading.is_some());
         let swing = tl.strafe.iter().any(|r| r.swing.is_some());
-        let gain = tl.strafe.iter().any(|r| r.gain.is_some());
         if tl.view_pitch.is_none() && !straight && !tl.autobhop {
             return None;
         }
@@ -923,14 +912,6 @@ impl Editor {
         let mut have = Vec::new();
         for part in version.split('.').take(2) {
             have.push(py::parse_int(part).ok()?);
-        }
-        if gain && have < GAIN_PLUGIN.to_vec() {
-            return Some(format!(
-                "the game's TASurf plugin is {}, which can't play a swing's gain (0.14 can): build and install it again \
-                 (python -m tasurf build-plugin, then install; the desktop app's Launch does both), then type  sm plugins \
-                 reload tasurf  in the game",
-                version
-            ));
         }
         if swing && have < SWING_PLUGIN.to_vec() {
             return Some(format!(

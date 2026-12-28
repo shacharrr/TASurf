@@ -91,7 +91,7 @@ class Sandbox:
             doc["name"] = "parity_auto"
             L = int(doc["length"])  # the user's own timeline: whatever length it has now
             doc["strafe"] = [{"from": L * 42 // 100, "to": L * 55 // 100},
-                             {"from": L * 63 // 100, "to": L * 71 // 100, "offset": 1.5, "heading": 33.5, "swing": 4.5, "gain": 88.5}]  # straight
+                             {"from": L * 63 // 100, "to": L * 71 // 100, "offset": 1.5, "heading": 33.5, "swing": 4.5}]  # straight
             doc["autobhop"] = True
             path = self.root / "timelines" / "parity_auto.json"
             path.write_text(json.dumps(doc, indent=2), encoding="utf-8")
@@ -351,9 +351,6 @@ def broken_timelines(base: dict) -> dict[str, dict]:
     variant("swing_big", lambda d: d.update(strafe=[{"from": 70, "to": 120, "heading": 1, "swing": 90.5}]))
     variant("swing_str", lambda d: d.update(strafe=[{"from": 70, "to": 120, "heading": 1, "swing": "wide"}]))
     variant("gain", lambda d: d.update(strafe=[{"from": 70, "to": 120, "heading": -40.5, "swing": 3.25, "gain": 92.5}]))
-    variant("gain_least", lambda d: d.update(strafe=[{"from": 70, "to": 120, "heading": 2, "swing": 8, "gain": 75}]))
-    variant("gain_no_swing", lambda d: d.update(strafe=[{"from": 70, "to": 120, "heading": 2, "gain": 90}]))
-    variant("gain_low", lambda d: d.update(strafe=[{"from": 70, "to": 120, "heading": 2, "swing": 8, "gain": 74.9}]))
     variant("gain_old_smooth", lambda d: d.update(strafe=[{"from": 70, "to": 120, "heading": 2, "swing": 8, "smooth": 37.5}]))
     variant("gain_and_smooth", lambda d: d.update(strafe=[{"from": 70, "to": 120, "heading": 2, "swing": 8, "gain": 80, "smooth": 0}]))
     variant("turns", lambda d: d.update(turns=[{"from": 90, "to": 130, "rate": -1.5, "shape": "smooth"}, {"from": 20, "to": 60, "rate": 2, "shape": "linear"}]))
@@ -580,9 +577,6 @@ def editor_script(c: Client, settle=lambda: None):
             {"op": "turn", "from": q, "to": 2 * q, "rate": 0, "shape": "auto", "heading": 12.5, "swing": 3.5},
             {"op": "turn", "from": q, "to": 2 * q, "rate": 0, "shape": "auto", "swing": 3},
             {"op": "turn", "from": q, "to": 2 * q, "rate": 0, "shape": "auto", "heading": 1, "swing": 0},
-            {"op": "turn", "from": q, "to": 2 * q, "rate": 0, "shape": "auto", "heading": 22.5, "swing": 7, "gain": 81.25},
-            {"op": "turn", "from": q, "to": 2 * q, "rate": 0, "shape": "auto", "heading": 22.5, "gain": 90},
-            {"op": "turn", "from": q, "to": 2 * q, "rate": 0, "shape": "auto", "heading": 22.5, "swing": 7, "gain": 101},
             {"op": "turn", "from": q, "to": 2 * q, "rate": -0.75, "shape": "linear", "after": "shift"},
             {"op": "turn", "from": q, "to": 2 * q, "rate": 1.25, "shape": "smooth"},
             {"op": "turn", "from": 1, "to": 3, "rate": 2, "shape": "linear"},

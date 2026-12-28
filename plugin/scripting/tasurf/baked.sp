@@ -253,7 +253,7 @@ bool Baked_Load(const char[] path, char[] error, int errlen)
 	int version = 0;
 	int seen = 0;
 	bool autobhop = false;
-	ArrayList strafe = new ArrayList(8);  // [from, to, offset, straight, heading, swing, smooth, close] of each @strafe line (smooth: it has a gain)
+	ArrayList strafe = new ArrayList(6);  // [from, to, offset, straight, heading, swing] of each @strafe line
 	ArrayList view = new ArrayList();     // the @view_pitch values, one per tick
 	ArrayList viewYaw = new ArrayList(2); // [tick, yaw] of each @view_yaw value
 
@@ -322,10 +322,10 @@ bool Baked_Load(const char[] path, char[] error, int errlen)
 				version = n == 3 ? StringToInt(parts[2]) : 0;
 				formatOk = (n == 3 && StrEqual(parts[1], "tasurf-baked")
 					&& (StrEqual(parts[2], "1") || StrEqual(parts[2], "2") || StrEqual(parts[2], "3") || StrEqual(parts[2], "4")
-						|| StrEqual(parts[2], "5") || StrEqual(parts[2], "6")));
+						|| StrEqual(parts[2], "5")));
 				if (!formatOk)
 				{
-					FormatEx(error, errlen, "line %d: not a tasurf-baked version 1, 2, 3, 4, 5 or 6 file (newer than this plugin?)", lineNo);
+					FormatEx(error, errlen, "line %d: not a tasurf-baked version 1, 2, 3, 4 or 5 file (newer than this plugin?)", lineNo);
 				}
 			}
 			else if (StrEqual(parts[0], "@name") && n == 2)
@@ -353,18 +353,15 @@ bool Baked_Load(const char[] path, char[] error, int errlen)
 			{
 				autobhop = true;  // version 4: a held jump jumps again on landing
 			}
-			else if (StrEqual(parts[0], "@strafe") && ((n == 4 && version >= 2) || (n == 5 && version >= 3) || (n == 6 && version >= 5)
-				|| (n == 7 && version >= 6)))
+			else if (StrEqual(parts[0], "@strafe") && ((n == 4 && version >= 2) || (n == 5 && version >= 3) || (n == 6 && version >= 5)))
 			{
-				// version 3: a heading after the offset, for a straight range; version 5: a swing after that; version 6:
-				// how much of the most speed gain the swing keeps (75 to 100 percent), turning smoothly
-				any range[8];
-				float offset, heading, swing, gain;
+				// version 3: a heading after the offset, for a straight range; version 5: a swing after that
+				any range[6];
+				float offset, heading, swing;
 				range[0] = StringToInt(parts[1]);
 				range[1] = StringToInt(parts[2]);
 				if (!ParseFloatStrict(parts[3], offset) || range[0] < 0 || range[1] <= range[0]
-					|| (n >= 5 && !ParseFloatStrict(parts[4], heading)) || (n >= 6 && (!ParseFloatStrict(parts[5], swing) || swing <= 0.0))
-					|| (n == 7 && (!ParseFloatStrict(parts[6], gain) || gain < 75.0 || gain > 100.0)))
+					|| (n >= 5 && !ParseFloatStrict(parts[4], heading)) || (n >= 6 && (!ParseFloatStrict(parts[5], swing) || swing <= 0.0)))
 				{
 					FormatEx(error, errlen, "line %d: bad strafe line \"%s\"", lineNo, line);
 				}
@@ -372,8 +369,6 @@ bool Baked_Load(const char[] path, char[] error, int errlen)
 				range[3] = n >= 5;
 				range[4] = heading;
 				range[5] = n >= 6 ? swing : 0.0;
-				range[6] = n == 7;
-				range[7] = n == 7 ? 1.0 - 2.0 * SquareRoot(1.0 - gain / 100.0) : 1.0;  // how close to perfect (swing_close)
 				strafe.PushArray(range, sizeof(range));
 			}
 			else if (StrEqual(parts[0], "@start") && n >= 3)
@@ -449,7 +444,7 @@ bool Baked_Load(const char[] path, char[] error, int errlen)
 	// auto-strafe ranges become per-tick flags
 	for (int i = 0; i < strafe.Length && error[0] == '\0'; i++)
 	{
-		any range[8];
+		any range[6];
 		strafe.GetArray(i, range, sizeof(range));
 		if (range[1] > inputs.Length)
 		{
@@ -465,8 +460,6 @@ bool Baked_Load(const char[] path, char[] error, int errlen)
 			ti.strafeStraight = range[3];
 			ti.strafeHeading = range[4];
 			ti.strafeSwing = range[5];
-			ti.strafeSmooth = range[6];
-			ti.strafeClose = range[7];
 			inputs.SetArray(t, ti, sizeof(ti));
 		}
 	}

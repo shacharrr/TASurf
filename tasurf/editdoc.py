@@ -56,7 +56,7 @@ def normalized(tl: Timeline) -> dict:
         "keys": [_range_out(kr.key, kr.start, kr.end, kr.value)
                  for kr in sorted(tl.keys, key=lambda k: (k.start, k.key))],
         "strafe": [{"from": r.start, "to": r.end, "offset": r.offset, **({} if r.heading is None else {"heading": r.heading}),
-                    **({} if r.swing is None else {"swing": r.swing}), **({} if r.gain is None else {"gain": r.gain})}
+                    **({} if r.swing is None else {"swing": r.swing})}
                    for r in tl.strafe],
         "view_pitch": _keys_out(tl.view_pitch) if tl.view_pitch is not None else None,
         **({"autobhop": True} if tl.autobhop else {}),
@@ -145,8 +145,6 @@ def apply_edits(doc: dict, edits: dict) -> dict:
                 entry["heading"] = float(r["heading"])
             if r.get("swing") is not None:
                 entry["swing"] = float(r["swing"])
-            if r.get("gain") is not None:
-                entry["gain"] = float(r["gain"])
             out.append(entry)
         if out:
             new["strafe"] = out
@@ -591,12 +589,11 @@ def delete_ticks(edits: dict, start: int, end: int) -> dict:
 
 
 def _merge_strafe(ranges: list[dict]) -> list[dict]:
-    """Sorted strafe ranges, touching ones with the same offset, heading, swing and gain joined."""
+    """Sorted strafe ranges, touching ones with the same offset, heading and swing joined."""
     out: list[dict] = []
     for r in sorted((dict(r) for r in ranges if int(r["to"]) > int(r["from"])), key=lambda r: r["from"]):
         if (out and r["from"] <= out[-1]["to"] and float(r.get("offset") or 0.0) == float(out[-1].get("offset") or 0.0)
-                and r.get("heading") == out[-1].get("heading") and r.get("swing") == out[-1].get("swing")
-                and r.get("gain") == out[-1].get("gain")):
+                and r.get("heading") == out[-1].get("heading") and r.get("swing") == out[-1].get("swing")):
             out[-1]["to"] = max(out[-1]["to"], r["to"])
         else:
             out.append(r)
@@ -621,15 +618,12 @@ def strafe_at(edits: dict, tick: int) -> dict | None:
     return next((r for r in edits.get("strafe") or [] if r["from"] <= tick < r["to"]), None)
 
 
-def freeze_strafe(edits: dict, first: int, end: int, yaws: list[float], sides: list[float] | None = None,
-                  fwds: list[float] | None = None) -> dict:
+def freeze_strafe(edits: dict, first: int, end: int, yaws: list[float], sides: list[float] | None = None) -> dict:
     """Turn auto-strafe ticks [first, end) into keyframes holding exactly the
     yaws the game played there (yaws[i] for tick first + i, as float32 values in
     (-180, 180]), so the timeline bakes to the same inputs and plays the same.
     sides (a straight range: the game picked A or D each tick): the sidemove it
-    played on each tick, which becomes A and D key ranges. fwds (a swing with a
-    gain: it also picked how hard): the forwardmove too, and then every tick's A
-    or D, and W, says how hard it was pressed."""
+    played on each tick, which becomes A and D key ranges."""
     length = int(edits["length"])
     if not 0 <= first < end <= length or len(yaws) < end - first:
         raise TimelineError("freeze: the run doesn't cover those ticks")
@@ -649,18 +643,9 @@ def freeze_strafe(edits: dict, first: int, end: int, yaws: list[float], sides: l
             raise TimelineError("freeze: the run doesn't cover those ticks")
         held = next((r for r in keys if _canon(r["key"]) in ("moveleft", "moveright") and r["from"] <= first < r["to"]), None)
         ranges = [dict(r) for r in keys]
-        for k in ("moveleft", "moveright") + (("forward", "back") if fwds is not None else ()):
+        for k in ("moveleft", "moveright"):
             ranges = _cut(ranges, k, first, end)
-        if fwds is not None:  # a swing with a gain: every tick as hard as it was pressed
-            if len(fwds) < end - first:
-                raise TimelineError("freeze: the run doesn't cover those ticks")
-            for t in range(first, end):
-                side, fwd = sides[t - first], fwds[t - first]
-                if side != 0.0:
-                    ranges.append({"key": "moveleft" if side < 0 else "moveright", "from": t, "to": t + 1, "value": abs(side)})
-                if fwd > 0.0:
-                    ranges.append({"key": "forward", "from": t, "to": t + 1, "value": fwd})
-        t = end if fwds is not None else first
+        t = first
         while t < end:
             side = sides[t - first]
             u = t + 1
@@ -745,8 +730,7 @@ TURN_EASE = 8  # ticks at most a constant-speed turn eases in and out over, to m
 
 def make_turn(edits: dict, first: int, last: int, rate: float, shape: str = "linear",
               keys: dict | None = None, after: str = "keep", start_yaw: float | None = None,
-              offset: float = 0.0, heading: float | None = None, swing: float | None = None,
-              gain: float | None = None) -> dict:
+              offset: float = 0.0, heading: float | None = None, swing: float | None = None) -> dict:
     """A turn from tick first to tick last (both included) at rate degrees per
     tick (positive turns left), starting from the current yaw at first unless
     start_yaw is given. Either shape meets the curve before and after it with the
@@ -760,8 +744,7 @@ def make_turn(edits: dict, first: int, last: int, rate: float, shape: str = "lin
     aims the held keys from the real velocity, offset degrees past the max-gain
     angle), and the yaw keyframes stay as the fallback for ground ticks. With a
     heading, they go straight that way: the game also picks A or D each tick (with a
-    swing, keeping a side until the direction is that far past the heading; with
-    a gain as well, turning smoothly and keeping that much of the most speed gain). A
+    swing, keeping a side until the direction is that far past the heading). A
     curve turn is also named in the edits' turns (a block the editor can show,
     edit again or remove); a turn over part of another one cuts it."""
     length = int(edits["length"])
@@ -779,8 +762,6 @@ def make_turn(edits: dict, first: int, last: int, rate: float, shape: str = "lin
     yaw = edits["yaw"]
     if swing is not None and (heading is None or not 0.0 < float(swing) <= 90.0):
         raise TimelineError("turn: a swing is for straight auto-strafe, more than 0 and at most 90 degrees")
-    if gain is not None and (swing is None or not 75.0 <= float(gain) <= 100.0):
-        raise TimelineError("turn: a gain goes with a swing: how much of the most speed gain to keep, 75 to 100")
     strafe = _cut_strafe(edits.get("strafe") or [], first, last + 1)
     turns = _cut_strafe(edits.get("turns") or [], first, last + 1)
     if shape == "auto":
@@ -790,8 +771,6 @@ def make_turn(edits: dict, first: int, last: int, rate: float, shape: str = "lin
             entry["heading"] = float(heading)
         if swing is not None:
             entry["swing"] = float(swing)
-        if gain is not None:
-            entry["gain"] = float(gain)
         strafe = _merge_strafe(strafe + [entry])
     else:
         y0 = _value(yaw, first) if start_yaw is None else float(start_yaw)
@@ -884,21 +863,18 @@ def apply_op(edits: dict, op: dict) -> tuple[dict, str]:
         start = op.get("start_yaw")
         shape = op.get("shape", "linear")
         offset = float(op.get("offset") or 0.0)
-        heading, swing, gain = op.get("heading"), op.get("swing"), op.get("gain")
+        heading, swing = op.get("heading"), op.get("swing")
         if heading is not None:
             heading = float(heading)
             if not math.isfinite(heading):
                 raise TimelineError("turn: heading must be a number")
         if swing is not None:
             swing = float(swing)
-        if gain is not None:
-            gain = float(gain)
         new = make_turn(edits, a, b, rate, shape, op.get("keys"), op.get("after", "keep"),
-                        None if start is None else float(start), offset, heading, swing, gain)
+                        None if start is None else float(start), offset, heading, swing)
         if shape == "auto":
             return new, (f"auto-strafe ticks {a}..{b}" + (f" straight at {heading:g}°" if heading is not None else "")
                          + (f", swinging ±{swing:g}°" if swing is not None else "")
-                         + (f" smoothly, keeping {gain:g}% of the speed gain" if gain is not None else "")
                          + (f", {offset:+g}° past the max-gain angle" if offset else "")
                          + (": the game picks A or D and aims from the real velocity" if heading is not None
                             else ": the game aims from the real velocity"))

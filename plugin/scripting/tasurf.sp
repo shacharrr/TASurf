@@ -375,7 +375,6 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
 			Start_Apply(client, g_Start, false);  // the last write of position/velocity
 			g_LastButtons = 0;
 			g_LastSidemove = 0.0;  // no tick before the first
-			g_HavePrevStartYaw = false;
 			if (g_StartCmdNum < 0)
 			{
 				g_StartCmdNum = cmdnum;
@@ -403,23 +402,8 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
 			angles[0] = ti.pitch;
 			angles[1] = ti.yaw;
 			angles[2] = 0.0;
-			float autoYaw, side, smoothFwd, smoothSide, smoothYaw;
-			float startVel[3];
-			GetEntPropVector(client, Prop_Data, "m_vecAbsVelocity", startVel);
-			g_PendingStartYaw = RadToDeg(Atan2(startVel[1], startVel[0]));  // where it's going as this tick starts
-			bool smoothed = ti.strafe && AutoStrafe_Smooth(client, ti, smoothFwd, smoothSide, smoothYaw);
-			if (smoothed)
-			{
-				// a smooth swing: the keys are the wish direction (some W, and A or D), the view along the velocity
-				ti.forwardmove = smoothFwd;
-				ti.sidemove = smoothSide;
-				vel[0] = smoothFwd;
-				vel[1] = smoothSide;
-				buttons = (buttons & ~(IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT))
-					| (smoothFwd > 0.0 ? IN_FORWARD : 0) | (smoothSide < 0.0 ? IN_MOVELEFT : IN_MOVERIGHT);
-				angles[1] = smoothYaw;
-			}
-			else if (ti.strafe && AutoStrafe_Side(client, ti, side))
+			float autoYaw, side;
+			if (ti.strafe && AutoStrafe_Side(client, ti, side))
 			{
 				// straight: A or D, whichever steers towards the heading (the keys' bits follow, as a client's would)
 				ti.sidemove = side;
@@ -430,7 +414,7 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
 			{
 				ti.buttons = buttons;  // the timeline's auto bhop: jump let go in the air
 			}
-			if (!smoothed && ti.strafe && AutoStrafe_Yaw(client, g_RunTick, ti, autoYaw))
+			if (ti.strafe && AutoStrafe_Yaw(client, g_RunTick, ti, autoYaw))
 			{
 				angles[1] = autoYaw;  // auto-strafe: aimed from the velocity the engine has now
 			}
@@ -490,8 +474,6 @@ public void OnPlayerRunCmdPost(int client, int buttons, int impulse, const float
 	}
 	g_LastButtons = buttons;  // as played (auto-strafe's jump check on the next tick)
 	g_LastSidemove = vel[1];  // and the side (a straight range's swing keeps it)
-	g_PrevStartYaw = g_PendingStartYaw;  // and where it was going as it started (a smooth swing's turn rate)
-	g_HavePrevStartYaw = true;
 	Record_Capture(client, buttons, vel, angles);
 	Draw_NoteHull(client);
 	ViewPitch_Show(client, g_RunTick);

@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use crate::math::{heading, Vec3};
+use crate::math::Vec3;
 use crate::path::{Path, Tick};
 use crate::player::{Command, Event, Player, Settings};
 use crate::solve::{between, Gate, Problem};
@@ -15,7 +15,7 @@ use crate::world::World;
 
 /// Numbers per tick in what the page sends and gets.
 const PATH_ROW: usize = 15; // pos, vel, base, yaw, forward, side, buttons, ground, ducked
-const INPUT_ROW: usize = 8; // yaw, forward, side, buttons, strafe offset, heading, swing, smooth (NaN: none)
+const INPUT_ROW: usize = 7; // yaw, forward, side, buttons, strafe offset, heading, swing (NaN: none)
 const OUT_ROW: usize = 12; // pos, vel, ground, speed lost, yaw, side, buttons, event (0 none, 1 push, 2 teleport)
 
 #[derive(Default)]
@@ -127,7 +127,7 @@ pub extern "C" fn load_inputs(autobhop: i32) {
         let given = |v: f64| (!v.is_nan()).then_some(v);
         let input = |r: &[f64]| Input {
             hand: command(r),
-            strafe: given(r[4]).map(|offset| Strafe { offset, heading: given(r[5]), swing: given(r[6]), smooth: given(r[7]) }),
+            strafe: given(r[4]).map(|offset| Strafe { offset, heading: given(r[5]), swing: given(r[6]) }),
         };
         p.inputs = p.buffer.chunks_exact(INPUT_ROW).map(input).collect();
         p.autobhop = autobhop != 0;
@@ -158,7 +158,7 @@ pub extern "C" fn start_at() {
     page(|p| {
         let (set, at) = p.buffer.split_at(11);
         let player = Player::at(vec3(at), vec3(&at[3..]), at[6] != 0.0);
-        let before = Before { yaw: p.inputs.first().map_or(0.0, |i| i.hand.yaw), side: 0.0, heading: None };
+        let before = Before { yaw: p.inputs.first().map_or(0.0, |i| i.hand.yaw), side: 0.0 };
         p.run = Some(Prediction { player, before, set: settings(set), next: 0 });
     })
 }
@@ -173,7 +173,7 @@ pub extern "C" fn advance(ticks: usize) -> usize {
         let mut played = 0;
         for input in todo {
             let cmd = input.play(&run.player, &run.before, &run.set, p.autobhop);
-            run.before = Before { yaw: input.hand.yaw, side: cmd.side, heading: Some(heading(run.player.vel)) };
+            run.before = Before { yaw: input.hand.yaw, side: cmd.side };
             let done = run.player.tick(world, &run.set, &cmd);
             p.out.extend(row(&run.player, &cmd, done.event, done.lost));
             played += 1;
@@ -237,7 +237,7 @@ pub extern "C" fn improve(path: u32, k: usize, from: usize, to: usize, tries: us
                 at = player;
             }
             let cmd = input.play(&player, &before, &set, p.autobhop);
-            before = Before { yaw: input.hand.yaw, side: cmd.side, heading: Some(heading(player.vel)) };
+            before = Before { yaw: input.hand.yaw, side: cmd.side };
             if t >= from {
                 line.push(cmd);
             }

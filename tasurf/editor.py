@@ -43,7 +43,6 @@ VIEW_PITCH_PLUGIN = (0, 9)  # the first plugin that plays @view_pitch lines (old
 STRAIGHT_PLUGIN = (0, 11)  # the first that plays straight auto-strafe (@strafe with a heading, baked version 3)
 AUTOBHOP_PLUGIN = (0, 12)  # the first that plays auto bhop (@autobhop, baked version 4)
 SWING_PLUGIN = (0, 13)  # the first that plays a straight range's swing (baked version 5)
-GAIN_PLUGIN = (0, 14)  # the first that plays a swing's gain (smooth turning, baked version 6)
 THUMB_POINTS = 240  # at most, along a timeline's path on the start screen (Editor.thumb)
 VIEW_YAW_PLUGIN = (0, 15)  # the first that shows @view_yaw lines (older ones refuse the file, so they get none)
 
@@ -380,8 +379,7 @@ class Editor:
             exact = "yaw_bits" in run.columns
             yaws = run.floats("yaw")[r["from"]:r["to"]]
             sides = run.floats("sidemove")[r["from"]:r["to"]] if r.get("heading") is not None else None
-            fwds = run.floats("forwardmove")[r["from"]:r["to"]] if r.get("gain") is not None else None
-            new = freeze_strafe(edits, r["from"], r["to"], yaws, sides, fwds)
+            new = freeze_strafe(edits, r["from"], r["to"], yaws, sides)
             note = "" if exact else " (from 6-decimal yaws: replay to check, the game's plugin is older than 0.7)"
             return new, f"froze ticks {r['from']}..{r['to'] - 1} into keyframes from {path.name}{note}"
         raise TimelineError("freeze: no preview or run of these exact inputs yet; preview first (P), then freeze")
@@ -463,7 +461,6 @@ class Editor:
         the game hasn't said which version it runs."""
         straight = any(r.heading is not None for r in tl.strafe)
         swing = any(r.swing is not None for r in tl.strafe)
-        gain = any(r.gain is not None for r in tl.strafe)
         if tl.view_pitch is None and not straight and not tl.autobhop:
             return None
         version = self.game_status().get("version") or ""
@@ -471,10 +468,6 @@ class Editor:
             have = tuple(int(x) for x in version.split(".")[:2])
         except ValueError:
             return None
-        if gain and have < GAIN_PLUGIN:
-            return (f"the game's TASurf plugin is {version}, which can't play a swing's gain (0.14 can): build and install "
-                    f"it again (python -m tasurf build-plugin, then install; the desktop app's Launch does both), then type  "
-                    f"sm plugins reload tasurf  in the game")
         if swing and have < SWING_PLUGIN:
             return (f"the game's TASurf plugin is {version}, which can't play a straight auto-strafe's swing (0.13 can): build "
                     f"and install it again (python -m tasurf build-plugin, then install; the desktop app's Launch does both), "

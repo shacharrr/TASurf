@@ -1,7 +1,7 @@
 //! A path the game played, as recorded: the player's state inside it, and where a timeline leaves it.
 
 use crate::buttons::{DUCK, JUMP};
-use crate::math::{add, heading, length, wrap, Vec3};
+use crate::math::{add, length, wrap, Vec3};
 use crate::player::{Command, Player, Settings, DUCK_TIMER, NON_JUMP_VELOCITY, STAMINA_JUMP_MS, UNDUCK_MS};
 use crate::strafe::{other_buttons_differ, Before, Input};
 use crate::world::World;
@@ -85,7 +85,7 @@ impl Path {
 
     /// What tick `k` (1 or later) needs to know of the ticks before; `yaw`: the timeline's yaw the tick before.
     pub fn before(&self, k: usize, yaw: f64) -> Before {
-        Before { yaw, side: self.ticks[k - 1].cmd.side, heading: (k > 1).then(|| heading(self.ticks[k - 2].vel)) }
+        Before { yaw, side: self.ticks[k - 1].cmd.side }
     }
 
     /// The first tick where these inputs don't play what the path played.
@@ -102,16 +102,13 @@ impl Path {
         if autobhop && in_air {
             wanted &= !JUMP;
         }
-        let swings = input.strafe.is_some_and(|s| s.smooth.is_some()) && t > 0 && in_air && input.hand.side != 0.0;
-        if other_buttons_differ(input.strafe, swings, played.buttons, wanted) {
+        if other_buttons_differ(input.strafe, played.buttons, wanted) {
             return true;
         }
-        if !swings {
-            let straight = input.strafe.is_some_and(|s| s.heading.is_some());
-            let (side, hand) = if straight { (played.side.abs(), input.hand.side.abs()) } else { (played.side, input.hand.side) };
-            if (played.forward - input.hand.forward).abs() > 1e-3 || (side - hand).abs() > 1e-3 {
-                return true;
-            }
+        let straight = input.strafe.is_some_and(|s| s.heading.is_some());
+        let (side, hand) = if straight { (played.side.abs(), input.hand.side.abs()) } else { (played.side, input.hand.side) };
+        if (played.forward - input.hand.forward).abs() > 1e-3 || (side - hand).abs() > 1e-3 {
+            return true;
         }
         if input.strafe.is_none() {
             return turned(input.hand.yaw, 2e-3);
