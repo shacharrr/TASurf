@@ -133,8 +133,18 @@ impl Player {
     /// Standing, rested, with nothing under way.
     pub fn at(pos: Vec3, vel: Vec3, ground: bool) -> Player {
         Player {
-            pos, vel, ground, base: [0.0; 3], ducked: false, ducking: false, duck_timer: DUCK_TIMER, stamina: 0.0, friction: 1.0,
-            pushed: false, teleported: false, buttons: 0,
+            pos,
+            vel,
+            ground,
+            base: [0.0; 3],
+            ducked: false,
+            ducking: false,
+            duck_timer: DUCK_TIMER,
+            stamina: 0.0,
+            friction: 1.0,
+            pushed: false,
+            teleported: false,
+            buttons: 0,
         }
     }
 
@@ -208,9 +218,9 @@ impl Player {
         let below = add(self.pos, [0.0, 0.0, -2.0], 1.0);
         let stands = |hull: &Hull| world.trace(self.pos, below, hull).normal.is_some_and(|n| n[2] >= FLOOR);
         self.ground = stands(&whole)
-            || [[-16.0, -16.0], [0.0, 0.0], [-16.0, 0.0], [0.0, -16.0]].iter().any(|&[x, y]| {
-                stands(&Hull { mins: [x, y, whole.mins[2]], maxs: [x + 16.0, y + 16.0, whole.maxs[2]] })
-            });
+            || [[-16.0, -16.0], [0.0, 0.0], [-16.0, 0.0], [0.0, -16.0]]
+                .iter()
+                .any(|&[x, y]| stands(&Hull { mins: [x, y, whole.mins[2]], maxs: [x + 16.0, y + 16.0, whole.maxs[2]] }));
         if self.ground {
             self.vel[2] = 0.0;
         } else if self.vel[2] > 0.0 {
@@ -305,7 +315,8 @@ impl Player {
             return 0.0;
         }
         let mut lost = 0.0;
-        let ahead = world.trace(self.pos, [self.pos[0] + self.vel[0] * set.dt, self.pos[1] + self.vel[1] * set.dt, self.pos[2]], self.hull());
+        let ahead =
+            world.trace(self.pos, [self.pos[0] + self.vel[0] * set.dt, self.pos[1] + self.vel[1] * set.dt, self.pos[2]], self.hull());
         if ahead.fraction == 1.0 {
             self.pos = ahead.end;
         } else {
@@ -371,10 +382,12 @@ impl Player {
             let tr = world.trace(self.pos, add(self.pos, self.vel, time), self.hull());
             moved += tr.fraction;
             // stuck, or it would end stuck in something
-            if tr.allsolid || (tr.fraction == 1.0 && {
-                let there = world.trace(tr.end, tr.end, self.hull());
-                there.startsolid || there.fraction != 1.0
-            }) {
+            if tr.allsolid
+                || (tr.fraction == 1.0 && {
+                    let there = world.trace(tr.end, tr.end, self.hull());
+                    there.startsolid || there.fraction != 1.0
+                })
+            {
                 self.vel = [0.0; 3];
                 hit_wall = true;
                 break;

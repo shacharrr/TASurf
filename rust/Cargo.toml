@@ -18,7 +18,7 @@ path = "src/main.rs"
 # app/: the editor as a desktop app (Tauri). `cargo build --release` here builds only
 # the command line; the app is `cargo build --release -p tasurf-app`.
 [workspace]
-members = ["app", "movement"]
+members = ["app", "movement", "bench"]
 
 [dependencies]
 # preserve_order: JSON objects keep their key order, as Python dicts do (timelines are saved as written)

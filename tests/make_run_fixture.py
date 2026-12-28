@@ -25,8 +25,8 @@ FLOATS = {"x": "x", "y": "y", "z": "z", "vx": "vx", "vy": "vy", "vz": "vz", "bas
           "base_vz": "base_vz", "yaw": "yaw", "fwd": "forwardmove", "side": "sidemove"}
 
 
-def near_path(clip: bytes, points: list[tuple[float, float, float]]) -> bytes:
-    """The TACL data with only the brushes within REACH of the points, and the entities those belong to."""
+def near_path(clip: bytes, points: list[tuple[float, float, float]], reach: float = REACH) -> bytes:
+    """The TACL data with only the brushes within reach of the points, and the entities those belong to."""
     version, n_brushes, n_planes, n_text = struct.unpack_from("<4I", clip, 4)
     table = list(struct.iter_unpack("<4I", clip[20:20 + 16 * n_brushes]))
     at = 20 + 16 * n_brushes
@@ -49,7 +49,7 @@ def near_path(clip: bytes, points: list[tuple[float, float, float]]) -> bytes:
                     hi[a] = min(hi[a], d + o[a])
                 elif n[a] == -1:
                     lo[a] = max(lo[a], -d + o[a])
-        if any(all(lo[a] - REACH <= p[a] <= hi[a] + REACH for a in range(3)) for p in points):
+        if any(all(lo[a] - reach <= p[a] <= hi[a] + reach for a in range(3)) for p in points):
             kept.append((len(out), count, contents, model))
             out += sides
             models.add(model)

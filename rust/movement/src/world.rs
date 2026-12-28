@@ -7,9 +7,23 @@ pub const DIST_EPSILON: f64 = 0.03125;
 /// MASK_PLAYERSOLID: solid, window, grate, moveable, playerclip, monster
 const PLAYER_SOLID: u32 = 0x1 | 0x2 | 0x8 | 0x4000 | 0x10000 | 0x2000000;
 const NOT_SOLID: [&str; 17] = [
-    "func_illusionary", "func_areaportal", "func_areaportalwindow", "func_occluder", "func_dustmotes", "func_dustcloud",
-    "func_smokevolume", "func_precipitation", "func_clip_vphysics", "func_ladder", "func_vehicleclip", "func_lod",
-    "func_buyzone", "func_bomb_target", "func_hostage_rescue", "func_vip_safetyzone", "func_escapezone",
+    "func_illusionary",
+    "func_areaportal",
+    "func_areaportalwindow",
+    "func_occluder",
+    "func_dustmotes",
+    "func_dustcloud",
+    "func_smokevolume",
+    "func_precipitation",
+    "func_clip_vphysics",
+    "func_ladder",
+    "func_vehicleclip",
+    "func_lod",
+    "func_buyzone",
+    "func_bomb_target",
+    "func_hostage_rescue",
+    "func_vip_safetyzone",
+    "func_escapezone",
 ];
 
 /// A box about the player's origin.
@@ -337,8 +351,12 @@ pub(crate) mod tests {
 
     pub fn cuboid(lo: [f32; 3], hi: [f32; 3]) -> Vec<[f32; 4]> {
         vec![
-            [1.0, 0.0, 0.0, hi[0]], [-1.0, 0.0, 0.0, -lo[0]], [0.0, 1.0, 0.0, hi[1]], [0.0, -1.0, 0.0, -lo[1]],
-            [0.0, 0.0, 1.0, hi[2]], [0.0, 0.0, -1.0, -lo[2]],
+            [1.0, 0.0, 0.0, hi[0]],
+            [-1.0, 0.0, 0.0, -lo[0]],
+            [0.0, 1.0, 0.0, hi[1]],
+            [0.0, -1.0, 0.0, -lo[1]],
+            [0.0, 0.0, 1.0, hi[2]],
+            [0.0, 0.0, -1.0, -lo[2]],
         ]
     }
 

@@ -223,6 +223,7 @@ tests/                      unittest suite (python -m unittest)
 rust/                       the same back end in Rust: one native binary, no Python needed
   src/*.rs                  one module per Python one (py.rs: Python's number formatting, JSON and maths)
   movement/                 CS:S player movement, used by the app and, as WebAssembly, by the page
+  bench/                    compares ways to steer on the same ramps (docs/research/steering-benchmark.md)
   parity.py                 runs Python and Rust side by side in a sandbox and compares every output
   testdata/                 CPython math results the Rust tests check bit for bit
   app/                      the editor as a desktop app (Tauri): its own window, the back end inside

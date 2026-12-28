@@ -47,8 +47,17 @@ fn vec3(v: &[f64]) -> Vec3 {
 
 fn settings(v: &[f64]) -> Settings {
     Settings {
-        dt: v[0], gravity: v[1], airaccelerate: v[2], accelerate: v[3], friction: v[4], stopspeed: v[5], maxspeed: v[6],
-        maxvelocity: v[7], stepsize: v[8], bounce: v[9], bunnyhop: v[10],
+        dt: v[0],
+        gravity: v[1],
+        airaccelerate: v[2],
+        accelerate: v[3],
+        friction: v[4],
+        stopspeed: v[5],
+        maxspeed: v[6],
+        maxvelocity: v[7],
+        stepsize: v[8],
+        bounce: v[9],
+        bunnyhop: v[10],
     }
 }
 
@@ -94,7 +103,12 @@ pub extern "C" fn load_path(id: u32) {
     page(|p| {
         let (set, rows) = p.buffer.split_at(11);
         let tick = |r: &[f64]| Tick {
-            pos: vec3(r), vel: vec3(&r[3..]), base: vec3(&r[6..]), cmd: command(&r[9..]), ground: r[13] != 0.0, ducked: r[14] != 0.0,
+            pos: vec3(r),
+            vel: vec3(&r[3..]),
+            base: vec3(&r[6..]),
+            cmd: command(&r[9..]),
+            ground: r[13] != 0.0,
+            ducked: r[14] != 0.0,
         };
         p.paths.insert(id, Path { set: settings(set), ticks: rows.chunks_exact(PATH_ROW).map(tick).collect() });
     })

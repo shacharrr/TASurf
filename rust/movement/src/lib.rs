@@ -8,6 +8,8 @@ pub mod math;
 pub mod page;
 pub mod path;
 pub mod player;
+pub mod solve;
+pub mod steer;
 pub mod strafe;
 pub mod world;
 

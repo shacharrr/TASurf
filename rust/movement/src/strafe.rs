@@ -174,8 +174,17 @@ mod tests {
     use super::*;
 
     const SET: Settings = Settings {
-        dt: 0.015, gravity: 800.0, airaccelerate: 150.0, accelerate: 5.0, friction: 4.0, stopspeed: 75.0, maxspeed: 260.0,
-        maxvelocity: 3500.0, stepsize: 18.0, bounce: 0.0, bunnyhop: 1.0,
+        dt: 0.015,
+        gravity: 800.0,
+        airaccelerate: 150.0,
+        accelerate: 5.0,
+        friction: 4.0,
+        stopspeed: 75.0,
+        maxspeed: 260.0,
+        maxvelocity: 3500.0,
+        stepsize: 18.0,
+        bounce: 0.0,
+        bunnyhop: 1.0,
     };
     const NOTHING: Before = Before { yaw: 0.0, side: 0.0, heading: None };
 
