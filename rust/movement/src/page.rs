@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use crate::math::{heading, Vec3};
 use crate::path::{Path, Tick};
 use crate::player::{Command, Event, Player, Settings};
+use crate::solve::{between, Gate, Problem};
 use crate::strafe::{Before, Input, Strafe};
 use crate::world::World;
 
@@ -208,5 +209,57 @@ pub extern "C" fn losses(path: u32, from: usize, to: usize, stamina: f64) -> f64
         let Some(world) = &p.world else { return 0.0 };
         let out = &mut p.out;
         p.paths[&path].losses(world, from, to, stamina, |t, lost| out[t - from] = lost)
+    })
+}
+
+/// How far apart the yaw keys `improve` writes are.
+const KEYS_APART: usize = 10;
+/// How far off its own end the better line may end: units, and degrees.
+const WIDE: f64 = 16.0;
+const TURNED: f64 = 3.0;
+
+/// A faster yaw for ticks `from..to` of the timeline, with its keys as they are, through the same gate: where its own
+/// line ends, going the same way. The state before `from` comes from the path, which the timeline follows up to tick `k`.
+/// `out`: the speed at the gate and the ticks there, of the timeline's own line, then of the better one, then the yaw
+/// keys (tick, yaw). Returns how many keys; 0 when there's nothing better.
+#[no_mangle]
+pub extern "C" fn improve(path: u32, k: usize, from: usize, to: usize, tries: usize) -> usize {
+    page(|p| {
+        p.out.clear();
+        let Some(world) = &p.world else { return 0 };
+        let (path, start) = (&p.paths[&path], k.min(from));
+        let (mut player, set) = (path.player(world, start), path.set);
+        let mut before = path.before(start, p.inputs[start - 1].hand.yaw);
+        let mut line = Vec::new();
+        let mut at = player;
+        for (t, input) in p.inputs.iter().enumerate().take(to).skip(start) {
+            if t == from {
+                at = player;
+            }
+            let cmd = input.play(&player, &before, &set, p.autobhop);
+            before = Before { yaw: input.hand.yaw, side: cmd.side, heading: Some(heading(player.vel)) };
+            if t >= from {
+                line.push(cmd);
+            }
+            if player.tick(world, &set, &cmd).event == Event::Teleport && t >= from {
+                return 0; // no way through to compare with
+            }
+        }
+        let gate = Gate::at(&player, WIDE, TURNED);
+        let problem = Problem { world, set, start: at, gate, buttons: &[], move_speed: 0.0, most_ticks: line.len() + 60 };
+        let hand = |t: usize| line[t.min(line.len() - 1)];
+        let own = problem.play(&at, 0, |t, _| hand(t));
+        let knots = problem.best_yaw(&line, KEYS_APART, tries, 1);
+        let best = problem.play(&at, 0, |t, _| Command { yaw: between(&knots, KEYS_APART, t), ..hand(t) });
+        let (Some(own_ticks), Some(best_ticks)) = (own.ticks, best.ticks) else { return 0 };
+        if !best.is_through() || best.cost(&problem) >= own.cost(&problem) {
+            return 0;
+        }
+        p.out.extend([own.speed, own_ticks, best.speed, best_ticks]);
+        let last = line.len() - 1;
+        for t in (0..last).step_by(KEYS_APART).chain([last]) {
+            p.out.extend([(from + t) as f64, between(&knots, KEYS_APART, t)]);
+        }
+        p.out.len() / 2 - 2
     })
 }

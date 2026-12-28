@@ -7,11 +7,11 @@ numbers are **[measured]** in TASurf's own movement, not in the game. Run it wit
 ## Problem
 
 Shaping a fast line by hand is slow, and it wasn't known which part of it costs speed. Every way to steer below starts
-from the same state and has to pass the same gate: within 32 u to the side, 16 u down and 10 degrees of where the
-recorded run left. Speed is compared at the gate's height, so arriving higher counts.
+from the same state and has to pass the same gate: within 16 u of where the recorded run ended, in any direction, and 3
+degrees of the way it was going. Speed is compared at the gate's height, so arriving higher counts.
 
 **The limit.** A tick in the air adds at most 900 to speed squared: `v² + 900 − c²`, `c` being the speed along the wish
-direction before it ([hlstrafe's derivation][strafe]). Sliding along a ramp can't add to that beyond the 1/32 u/s push, and
+direction before it ([the same derivation for Half-Life][strafe]). Sliding along a ramp can't add to that beyond the 1/32 u/s push, and
 height is speed in store. So `sqrt(v² + 2·g·drop + 900·ticks)` can't be beaten. **[code]**
 
 **Yaw jerk** is how much the yaw's turn rate changes from tick to tick, in degrees: lower looks smoother.
@@ -47,24 +47,45 @@ height is speed in store. So `sqrt(v² + 2·g·drop + 900·ticks)` can't be beat
 | | Ramp entry | Full ramp | Three ramps |
 |---|---|---|---|
 | Limit | 1480 | 1721 | 1817 |
-| The recorded run | 1340, 0.840 s | 1619, 2.460 s | 1761, 2.790 s |
-| Its yaw as keys every 10 ticks | 1357, 0.831 s | 1622, 2.458 s | 1760, 2.787 s |
-| Its A and D with today's auto-strafe | falls off | 1649, misses the gate | 1769, misses the gate |
-| Tick by tick: hold each steer to the gate, play the best one's first tick | 1050, misses | 1652, 2.429 s | 1738, 2.802 s |
-| Whole ramp, a curve of steers, 1000 tries | 1405, misses by under 1 | 1654, 2.432 s | 1750, 2.777 s |
-| **Whole ramp, a curve of yaws, 1000 tries** | **1404, 0.782 s** | **1643, 2.439 s** | **1765, 2.765 s** |
-| The same, 6000 tries | 1406, 0.781 s | 1644, 2.435 s | 1774, 2.760 s |
-| Yaw jerk: recorded / steers / yaws (1000 tries) | 0.29 / 0.69 / 0.06 | 0.09 / 0.40 / 0.02 | 0.12 / 0.36 / 0.05 |
+| The recorded run | 1340, 0.840 s | 1616, 2.460 s | 1761, 2.790 s |
+| Its yaw as keys every 10 ticks | 1357, 0.832 s, misses by 1 | 1622, 2.458 s | 1760, 2.787 s |
+| Its A and D with today's auto-strafe | falls off | 1649, misses by 114 | 1770, misses by 76 |
+| Tick by tick: hold each steer to the gate, play the best one's first tick | 796, misses by 54 | 1649, misses by 1 | 1737, misses by 1 |
+| Whole ramp, a curve of steers, 6000 tries | 1361, 0.810 s | 1649, 2.430 s | 1734, 2.775 s |
+| Whole ramp, a curve of yaws, 1000 tries | 1348, 0.810 s | 1620, 2.458 s | 1729, 2.783 s |
+| **Whole ramp, a curve of yaws, 6000 tries** | **1357, 0.810 s** | **1640, 2.436 s** | **1771, 2.754 s** |
+| Yaw jerk: recorded / steers / yaws (6000 tries) | 0.29 / 0.60 / 0.06 | 0.09 / 0.42 / 0.02 | 0.12 / 0.41 / 0.04 |
 
-On surf_goliath's first ramp there is no recorded run. Holding D into the ramp with the view along it arrives at 1522 u/s
-(5 u outside the gate). A curve of steers searched from nothing gives 1776, and refined as yaw keys 1762. The limit is 1843.
+So a line that ends where the recorded one did gains 0.02 to 0.04 s and 10 to 24 u/s a stretch.
+
+On surf_goliath's first ramp there is no recorded run, and its gate is wide (200 u, 20 degrees). Holding D into the ramp with
+the view along it arrives at 1522 u/s (just outside the gate). A curve of steers searched from nothing gives 1771, and
+refined as yaw keys 1749. The limit is 1843.
+
+**How exact the end must be decides the gain.** The first gate here had no limit above it, didn't look at climbing or
+falling, and allowed 32 u and 10 degrees. The ramp entry then came out at 1404 u/s, but the rest of the run left its line
+sooner, and one stretch "ended in the same place" 300 u too high. Going faster than the table takes ending somewhere else and
+steering on from there: pick a longer stretch.
+
+**What comes after.** A faster stretch arrives early, so the same keys after it come late. Cutting the ticks it saved
+(rounded) kept the rest of surf_beginner's run within 64 u of its line for longer or about as long:
+
+| Stretch | Ticks saved | Not cut | Cut |
+|---|---|---|---|
+| 1345 to 1400 | 2.0 | to the run's end | to the run's end |
+| 1700 to 1799 | 2.0 | 104 ticks | 665 ticks |
+| 2440 to 2539 (the recorded run hits a wall) | 3.7 | 25 | 51 |
+| 3437 to 3539 | 0.6 | 304 | 301 |
+| 3437 to 3599 | 1.6 | 79 | 76 |
+
+In 6 of the 11 stretches tried, the solver found nothing faster: flights and landings, mostly.
 
 **After an edit before the ramp** (start 3 and 6% faster or slower, or turned 2 and 4 degrees), through a wider gate:
 
 | Still through, of 8 | Ramp entry | Full ramp | Three ramps |
 |---|---|---|---|
 | The recorded yaw keys | 8 | 7 | 8 |
-| The best yaws | 4 | 8 | 8 |
+| The best yaws | 6 | 8 | 8 |
 | The best yaws, solved again from the old ones (300 tries) | 8 | 8 | 8 |
 
 ## What this contradicts
@@ -81,8 +102,9 @@ The tool **writes ordinary yaw keys**. Everything stays visible and editable, ol
 change format.
 
 1. **Air:** pick a range and the direction it should end in. One steer is solved for it, with A or D set to match.
-2. **Ramps:** `Problem::best_yaw` improves the yaw curve the range already has, 1000 tries, 0.1 to 0.5 s.
-3. **After an earlier edit:** solve again from the old line, which takes a third of the time.
+2. **Ramps:** `Problem::best_yaw` improves the yaw curve the range already has, 6000 tries, 0.5 to 2 s. It is the editor's
+   **Faster yaw**, which also cuts the ticks it saved.
+3. **After an earlier edit:** solve again from the old line, which 300 tries are enough for.
 
 The search is separable CMA-ES ([Ros and Hansen 2008][cma]), written here in about 60 lines, from few points to many. It is
 seeded, so the same line always gives the same answer. Starting from a person's line matters: from nothing, the ramp
@@ -95,5 +117,5 @@ entry ends in a line 300 u/s slower.
 * "Fastest" here is the time to the gate plus as long a way again at the speed it leaves with. **[assumed]** a fair
   weight between arriving early and leaving fast.
 
-[strafe]: https://www.jwchong.com/hl/strafing.html
+[strafe]: https://github.com/Matherunner/hldoc
 [cma]: https://inria.hal.science/inria-00287367

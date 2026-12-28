@@ -837,6 +837,28 @@ def make_turn(edits: dict, first: int, last: int, rate: float, shape: str = "lin
     return _with(edits, yaw=sorted(out, key=lambda k: k[0]), keys=merge_ranges(ranges), strafe=strafe, turns=turns)
 
 
+def set_yaw(edits: dict, first: int, last: int, points: list) -> dict:
+    """The yaw over ticks first..last - 1 through points ([tick, yaw], straight in between, the first at first). The
+    yaw before first and from last on stays as it was. Turn blocks there are cut; auto-strafe there isn't allowed."""
+    if not 0 <= first < last <= int(edits["length"]) - 1:
+        raise TimelineError(f"yaw: needs 0 <= from < to <= {int(edits['length']) - 1}")
+    if not isinstance(points, list):
+        raise TimelineError("yaw: points must be a list")
+    ticks = [int(t) for t, _ in points]
+    if not ticks or ticks[0] != first or ticks[-1] >= last or any(b <= a for a, b in zip(ticks, ticks[1:])):
+        raise TimelineError("yaw: the points must start at from and rise to before to")
+    if not all(math.isfinite(float(v)) for _, v in points):
+        raise TimelineError("yaw: a point isn't a number")
+    if any(r["from"] < last and r["to"] > first for r in edits.get("strafe") or []):
+        raise TimelineError("yaw: auto-strafe aims these ticks")
+    yaw = edits["yaw"]
+    pinned = _pin(yaw, last, "after", yaw)
+    if first > 0:
+        pinned = _pin(pinned, first - 1, "before", yaw)
+    out = [k for k in pinned if not first <= k[0] < last] + [[t, float(v), "linear"] for t, (_, v) in zip(ticks, points)]
+    return _with(edits, yaw=sorted(out, key=lambda k: k[0]), turns=_cut_strafe(edits.get("turns") or [], first, last))
+
+
 def apply_op(edits: dict, op: dict) -> tuple[dict, str]:
     """Run one editor operation; returns the new edits and a short description."""
     kind = op.get("op")
@@ -849,6 +871,13 @@ def apply_op(edits: dict, op: dict) -> tuple[dict, str]:
     if kind == "length":
         n = int(op["length"])
         return set_length(edits, n), f"length {n} ticks"
+    if kind == "yaw":
+        a, b = int(op["from"]), int(op["to"])
+        cut = int(op.get("cut", 0))  # ticks a faster yaw saved: what comes after moves back, so it still plays where it did
+        if not 0 <= cut < b - a:
+            raise TimelineError("yaw: can't cut that many ticks")
+        new = set_yaw(edits, a, b, op["points"])
+        return (delete_ticks(new, b - cut, b) if cut else new), f"yaw of ticks {a}..{b - 1} set"
     if kind == "turn":
         a, b = int(op["from"]), int(op["to"])
         rate = float(op["rate"])

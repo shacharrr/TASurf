@@ -1,20 +1,41 @@
 //! Finding a steer that reaches a gate: the end of a ramp, the start of the next one.
 
-use crate::math::{add, heading, length, speed2d, wrap, Vec3};
+use crate::math::{add, dot, heading, length, scale, speed2d, wrap, Vec3};
 use crate::player::{Command, Event, Player, Settings};
 use crate::steer;
 use crate::world::World;
 
-/// A place to pass through: a line across the way out, how far to its sides and below it still counts, and how far
-/// the direction may be off.
+/// A place to pass through, going a certain way: how far beside, above or below it still counts, and how many degrees
+/// off the way.
 #[derive(Clone, Copy, Debug)]
 pub struct Gate {
     pub pos: Vec3,
-    /// The way through it, degrees.
-    pub heading: f64,
+    /// The way through it: a direction, one long.
+    pub way: Vec3,
     pub wide: f64,
-    pub below: f64,
     pub turned: f64,
+}
+
+/// A line that comes level with the gate farther out than this is somewhere else on its way, not going through it.
+const PASSING: f64 = 256.0;
+
+/// Seconds a line costs for missing the gate at all, so that one just outside never beats one just inside.
+const MISSING: f64 = 0.1;
+
+impl Gate {
+    /// Where and which way this player is going.
+    pub fn at(player: &Player, wide: f64, turned: f64) -> Gate {
+        Gate { pos: player.pos, way: scale(player.vel, 1.0 / length(player.vel).max(1e-9)), wide, turned }
+    }
+
+    /// How far past it a place is (negative: before it).
+    fn past(&self, pos: Vec3) -> f64 {
+        dot(add(pos, self.pos, -1.0), self.way)
+    }
+
+    fn away(&self, pos: Vec3) -> f64 {
+        length(add(pos, self.pos, -1.0))
+    }
 }
 
 /// What a steer starts from.
@@ -37,9 +58,9 @@ pub struct Arrival {
     pub ticks: Option<f64>,
     /// The speed it would have at the gate's height, which makes lines that arrive higher or lower comparable.
     pub speed: f64,
-    /// How far outside the gate's limits: units to the side and below, and degrees.
+    /// How far outside the gate's limits: units and degrees.
     pub outside: f64,
-    /// How far it still had to go, when it never got there.
+    /// How near it came, when it never got there.
     pub short: f64,
 }
 
@@ -52,24 +73,16 @@ impl Arrival {
     pub fn cost(&self, problem: &Problem) -> f64 {
         let way = speed2d(add(problem.gate.pos, problem.start.pos, -1.0));
         match self.ticks {
-            Some(ticks) => ticks * problem.set.dt + way / self.speed.max(1.0) + self.outside * 0.02,
+            Some(ticks) => {
+                let missing = if self.outside > 0.0 { MISSING + self.outside * 0.02 } else { 0.0 };
+                ticks * problem.set.dt + way / self.speed.max(1.0) + missing
+            }
             None => 100.0 + self.short * 0.01,
         }
     }
 }
 
 impl Problem<'_> {
-    fn gate_axis(&self) -> [f64; 2] {
-        let (sin, cos) = self.gate.heading.to_radians().sin_cos();
-        [cos, sin]
-    }
-
-    /// How far past the gate's line a place is (negative: before it).
-    fn past(&self, pos: Vec3) -> f64 {
-        let (d, a) = (add(pos, self.gate.pos, -1.0), self.gate_axis());
-        d[0] * a[0] + d[1] * a[1]
-    }
-
     /// The command that steers by `steer` at tick `t`.
     pub fn command(&self, player: &Player, t: usize, steer: f64) -> Command {
         steer::command(player, steer, self.move_speed, self.buttons.get(t).copied().unwrap_or(0))
@@ -78,33 +91,31 @@ impl Problem<'_> {
     /// Play the commands `choose` gives for each tick and player, from `at` as tick `from` starts, to the gate.
     pub fn play(&self, at: &Player, from: usize, mut choose: impl FnMut(usize, &Player) -> Command) -> Arrival {
         let mut player = *at;
+        let mut near = self.gate.away(player.pos);
         for t in from..self.most_ticks {
             let before = player;
             let cmd = choose(t, &player);
             let done = player.tick(self.world, &self.set, &cmd);
             if done.event == Event::Teleport {
-                return self.missed(&before);
+                break;
             }
-            let (was, now) = (self.past(before.pos), self.past(player.pos));
+            let (was, now) = (self.gate.past(before.pos), self.gate.past(player.pos));
             if was < 0.0 && now >= 0.0 {
-                return self.arrived(&before, &player, t as f64 + was / (was - now));
+                let part = was / (was - now);
+                let pos = add(before.pos, add(player.pos, before.pos, -1.0), part);
+                if self.gate.away(pos) < self.gate.wide + PASSING {
+                    return self.arrived(pos, player.vel, t as f64 + part);
+                }
             }
+            near = near.min(self.gate.away(player.pos));
         }
-        self.missed(&player)
+        Arrival { ticks: None, speed: length(player.vel), outside: 0.0, short: near }
     }
 
-    fn missed(&self, player: &Player) -> Arrival {
-        Arrival { ticks: None, speed: length(player.vel), outside: 0.0, short: length(add(player.pos, self.gate.pos, -1.0)) }
-    }
-
-    fn arrived(&self, before: &Player, after: &Player, ticks: f64) -> Arrival {
-        let part = ticks.fract();
-        let pos = add(before.pos, add(after.pos, before.pos, -1.0), part);
-        let (off, axis) = (add(pos, self.gate.pos, -1.0), self.gate_axis());
-        let sideways = (off[0] * axis[1] - off[1] * axis[0]).abs();
-        let speed2 = length(after.vel).powi(2) + 2.0 * self.set.gravity * off[2];
-        let turned = wrap(heading(after.vel) - self.gate.heading).abs();
-        let outside = (sideways - self.gate.wide).max(0.0) + (-off[2] - self.gate.below).max(0.0) + (turned - self.gate.turned).max(0.0);
+    fn arrived(&self, pos: Vec3, vel: Vec3, ticks: f64) -> Arrival {
+        let speed2 = length(vel).powi(2) + 2.0 * self.set.gravity * (pos[2] - self.gate.pos[2]);
+        let turned = (dot(vel, self.gate.way) / length(vel).max(1e-9)).clamp(-1.0, 1.0).acos().to_degrees();
+        let outside = (self.gate.away(pos) - self.gate.wide).max(0.0) + (turned - self.gate.turned).max(0.0);
         Arrival { ticks: Some(ticks), speed: speed2.max(0.0).sqrt(), outside, short: 0.0 }
     }
 
@@ -117,10 +128,10 @@ impl Problem<'_> {
             let cost = |s: f64| self.play(&player, t, |t, p| self.command(p, t, s)).cost(self);
             let best = options.map(|s| (cost(s), s)).min_by(|a, b| a.0.total_cmp(&b.0)).map_or(0.0, |b| b.1);
             out.push(best);
-            let was = self.past(player.pos);
+            let was = self.gate.past(player.pos);
             let cmd = self.command(&player, t, best);
             let done = player.tick(self.world, &self.set, &cmd);
-            if done.event == Event::Teleport || (was < 0.0 && self.past(player.pos) >= 0.0) {
+            if done.event == Event::Teleport || (was < 0.0 && self.gate.past(player.pos) >= 0.0) {
                 break;
             }
         }
@@ -208,7 +219,7 @@ pub fn steer_for_turn(
     Some(high * turn.signum())
 }
 
-/// The hardest steer worth trying: it loses about 80 u/s a second at 1500 u/s.
+/// The hardest steer worth trying: it loses about 60 u/s a second at 1500 u/s.
 pub const HARDEST: f64 = 3.0;
 
 /// The commands' yaws without jumps at 180.

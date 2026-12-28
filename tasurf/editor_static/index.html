@@ -535,6 +535,7 @@
     <span class="sep"></span>
     <span class="seg"><input id="opn" type="number" min="1" step="1" value="10" title="Ticks to insert, or to delete without a selection"><button id="insbtn" title="Insert copies of the cursor's tick before it (I)">Insert</button><button id="delbtn" title="Delete the selected ticks (Shift+Delete)">Delete</button></span>
     <button id="turnbtn" title="Generate a turn over the selected ticks (T)">Turn…</button>
+    <button id="fasterbtn" title="Find a faster yaw for the selected ticks: same keys, ends in the same place going the same way. Undo takes it back">Faster yaw</button>
     <button id="lookbtn2" title="Look: generate the pitch replays show (L)">Look…</button>
     <button id="recfrombtn" title="Record from here: the game plays you to this tick, then records you (R)"><i data-ic="record" class="rec"></i>Record from here</button>
 
@@ -1573,7 +1574,7 @@ async function requestPreview(auto = false) {
   if (pvAgain) { pvAgain = false; requestPreview(true); }
 }
 async function sendPreview(auto) {
-  if (auto && S.game && !S.game.ok) { status("previews start once the game is ready"); return; }  // the game's chip says why
+  if (auto && S.game && !S.game.ok) return;  // the game's chip says why
   await flush();
   if (S.error) { status("fix the error before previewing", "bad"); return; }
   if (pvFresh()) { if (!auto) status("the preview already shows these inputs", "good"); return; }
@@ -3206,6 +3207,7 @@ $("usebest").onclick = useBest;
 $("insbtn").onclick = insertTicks;
 $("delbtn").onclick = deleteTicks;
 $("turnbtn").onclick = () => turnSelected();
+$("fasterbtn").onclick = fasterYaw;
 $("recfrombtn").onclick = recordFrom;
 $("hitprev").onclick = () => { const hh = pathHits().filter(x => x.t < S.tick).pop(); if (hh) setTick(hh.t); };
 $("hitnext").onclick = () => { const hh = pathHits().find(x => x.t > S.tick); if (hh) setTick(hh.t); };
@@ -3992,6 +3994,23 @@ function turnShape() {
   $("tgainnote").style.display = turnStraight() && old !== null && old !== undefined && old < 100 ? "" : "none";
   $("tgainnote").textContent = `This range kept ${+old}% of the speed gain to turn smoothly. Apply plays it at the most speed: replays smooth the camera instead.`;
   if (turnStraight() && !$("theading").value) turnHeading();
+}
+// Faster yaw: the selected ticks' yaw made faster from the line it is now (docs/research/steering-benchmark.md)
+async function fasterYaw() {
+  if (!S.norm) return;
+  if (!S.range) { status("select the ticks of the ramp or turn first (drag over the tick ruler)", "warn"); return; }
+  const from = S.range[0], to = Math.min(S.range[1] + 1, S.norm.length - 1);
+  if ((S.norm.strafe || []).some(r => r.from < to && r.to > from)) { status("auto-strafe already aims some of these ticks: select ticks without it", "warn"); return; }
+  status("looking for a faster yaw…");
+  await new Promise(done => setTimeout(done, 30));  // show that before the search holds the page
+  const r = Predict.improve(from, to);
+  if (r.error) { status(r.error, "warn"); render(); return; }
+  const time = (r.before.ticks - r.after.ticks) * dtTick();
+  const cut = Math.max(0, Math.round(r.before.ticks - r.after.ticks));  // it gets there sooner: so does what comes after
+  if (await applyOp({ op: "yaw", from, to, points: r.points, cut })) {
+    S.range = [from, to - 1 - cut]; render();
+    status(`${Math.round(r.before.speed)} → ${Math.round(r.after.speed)} u/s where the ticks end, ${time.toFixed(3)} s sooner. Ctrl+Z undoes it`, "good");
+  }
 }
 function openTurn() {
   if (!S.norm) return;

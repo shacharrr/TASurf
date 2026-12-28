@@ -296,7 +296,7 @@ and the plugin drops an editor preview that's still playing when the next reques
 says `superseded`). A run at normal speed is never replaced. The plugin takes a request by renaming it to
 `request.taken` first, so one the editor writes at the same moment isn't deleted unread.
 
-Tick operations (`editdoc.apply_op`: insert, delete, length, turn) run on the server with the baker's own
+Tick operations (`editdoc.apply_op`: insert, delete, length, yaw, turn) run on the server with the baker's own
 interpolation. Keyframes after the edit move by whole ticks with unchanged values, so from the next
 keyframe on the timeline bakes to the same inputs. Where an edit cuts a segment, `_pin` adds a key on the
 curve: a hold or linear segment just gets that key. A cubic one gets a key with the curve's slope there,

@@ -179,6 +179,29 @@ class TickOpsTest(unittest.TestCase):
         with self.assertRaises(TimelineError):
             apply_op(self.edits, {"op": "delete", "from": 0, "to": 120})
 
+    def test_yaw_points_leave_the_ticks_outside_alone(self):
+        for interp in ("linear", "smooth", "cubic", "joint", "hold"):
+            edits = dict(self.edits, yaw=[[k[0], k[1], interp] for k in self.edits["yaw"]])
+            old = baked_ops(edits)
+            for a, b in ((0, 25), (7, 58), (30, 60), (45, 119)):
+                points = [[t, 100.0 + t] for t in range(a, b, 10)]
+                new = baked_ops(apply_op(edits, {"op": "yaw", "from": a, "to": b, "points": points})[0])
+                for t in range(a, points[-1][0] + 1):
+                    self.assertAlmostEqual(wrap(new[t].yaw - 100.0 - t), 0.0, places=4)
+                for t in [*range(a), *range(b, 120)]:
+                    self.assertAlmostEqual(new[t].yaw, old[t].yaw, places=4, msg=f"{interp} {a} {b} {t}")
+        old = baked_ops(self.edits)
+        new = baked_ops(apply_op(self.edits, {"op": "yaw", "from": 7, "to": 58, "points": [[7, 0.0], [57, 50.0]], "cut": 3})[0])
+        self.assertEqual(len(new), len(old) - 3)
+        self.assertAlmostEqual(new[54].yaw, 47.0)
+        for t in range(58, 120):
+            self.assertTrue(same_input(new[t - 3], old[t]), t)
+        for points in ([], [[5, 0.0]], [[7, 0.0], [7, 1.0]], [[7, 0.0], [58, 1.0]], [[7, math.nan]]):
+            with self.assertRaises(TimelineError):
+                apply_op(self.edits, {"op": "yaw", "from": 7, "to": 58, "points": points})
+        with self.assertRaises(TimelineError):  # the game aims there
+            apply_op(dict(self.edits, strafe=[{"from": 50, "to": 55}]), {"op": "yaw", "from": 7, "to": 58, "points": [[7, 0.0]]})
+
     def test_turn(self):
         op = {"op": "turn", "from": 40, "to": 70, "rate": 1.5, "keys": {"A": "hold", "moveright": "release"}}
         new_edits, msg = apply_op(self.edits, op)

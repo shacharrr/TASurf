@@ -550,7 +550,10 @@ def editor_script(c: Client, settle=lambda: None):
                                 {"op": "insert", "at": jt["yaw"][min(2, len(jt["yaw"]) - 1)][0], "count": 3},
                                 {"op": "delete", "from": q, "to": q + 7}, {"op": "delete", "from": 1, "to": 4},
                                 {"op": "turn", "from": q, "to": q + 20, "rate": 2.5}, {"op": "turn", "from": q, "to": q + 30, "rate": -1.75, "after": "shift"},
-                                {"op": "turn", "from": 2 * q, "to": 2 * q + 15, "rate": 1, "shape": "smooth"}, {"op": "length", "length": L + 4})):
+                                {"op": "turn", "from": 2 * q, "to": 2 * q + 15, "rate": 1, "shape": "smooth"}, {"op": "length", "length": L + 4},
+                                {"op": "yaw", "from": q, "to": q + 25, "points": [[q, 10.5], [q + 10, 20], [q + 20, -3.25]]},
+                                {"op": "yaw", "from": q, "to": q + 25, "cut": 4, "points": [[q, 10.5], [q + 24, -3.25]]},
+                                {"op": "yaw", "from": q, "to": q + 25, "points": [[q + 1, 10.5]]}, {"op": "yaw", "from": 0, "to": 9, "points": "x"})):
             yield call(f"op joints {name} {i} {op['op']}", "POST", "/api/op", {"name": name, "doc": doc, "edits": jt, "op": op})
         yield call(f"op short key {name}", "POST", "/api/op", {"name": name, "doc": doc, "edits": dict(edits, yaw=[[0, 1.0]]),
                                                                "op": {"op": "insert", "at": 0, "count": 1}})

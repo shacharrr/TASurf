@@ -16,6 +16,9 @@ use tasurf_movement::strafe::{Before, Input, Strafe};
 use tasurf_movement::world::World;
 
 const APART: usize = 10;
+/// How far off the recorded end a line may end: units, and degrees.
+const WIDE: f64 = 16.0;
+const TURNED: f64 = 3.0;
 
 struct Scene {
     what: String,
@@ -121,10 +124,9 @@ fn ramp(name: &str) {
     let Scene { path, world, first, .. } = &scene;
     let first = *first;
     let human = &path.ticks[first..];
-    let end = human.last().unwrap();
     let buttons: Vec<i32> = human.iter().map(|t| t.cmd.buttons & DUCK).collect();
     let start = path.player(world, first);
-    let gate = Gate { pos: end.pos, heading: heading(end.vel), wide: 32.0, below: 16.0, turned: 10.0 };
+    let gate = Gate::at(&path.player(world, path.ticks.len()), WIDE, TURNED);
     // the last tick lands on the gate: let it be crossed
     let problem = Problem { world, set: path.set, start, gate, buttons: &buttons, move_speed: 400.0, most_ticks: human.len() + 60 };
     println!("\n### {}\n", scene.what);
@@ -217,7 +219,7 @@ fn ramp(name: &str) {
 
     // the same line after something before it changed: how much of it is left?
     println!("\n| After an edit before it | Still through, of 8 | Speed at gate |\n|---|---|---|");
-    let loose = Gate { wide: 100.0, below: 60.0, turned: 25.0, ..gate };
+    let loose = Gate { wide: 100.0, turned: 25.0, ..gate };
     let keys: Vec<f64> = (0..=last / APART + 1).map(|i| yaw[(i * APART).min(last)]).collect();
     let after = |name: &str, how: &dyn Fn(&Problem) -> Arrival| {
         let (mut through, mut speed) = (0, 0.0);
@@ -392,7 +394,7 @@ fn goliath() {
         bunnyhop: 1.0,
     };
     let start = Player::at([4060.0, -5434.0, 960.0], [-290.0, 0.0, 0.0], false);
-    let gate = Gate { pos: [2000.0, -5400.0, -1000.0], heading: 180.0, wide: 200.0, below: 200.0, turned: 20.0 };
+    let gate = Gate { pos: [2000.0, -5400.0, -1000.0], way: [-1.0, 0.0, 0.0], wide: 200.0, turned: 20.0 };
     let problem = Problem { world: &world, set, start, gate, buttons: &[], move_speed: 400.0, most_ticks: 260 };
     println!("\n### surf_goliath stage 1, the first ramp, from the platform\n");
     println!("| Way | Time s | Speed at gate | Limit | Yaw jerk | Turns back | Numbers set | Solve s |\n|---|---|---|---|---|---|---|---|");
@@ -470,8 +472,7 @@ mod tests {
     fn the_best_yaw_beats_the_recorded_run() {
         let Scene { path, world, first, .. } = load("ramp_entry");
         let line: Vec<Command> = path.ticks[first..].iter().map(|t| t.cmd).collect();
-        let end = path.ticks.last().unwrap();
-        let gate = Gate { pos: end.pos, heading: heading(end.vel), wide: 32.0, below: 16.0, turned: 10.0 };
+        let gate = Gate::at(&path.player(&world, path.ticks.len()), WIDE, TURNED);
         let start = path.player(&world, first);
         let problem = Problem { world: &world, set: path.set, start, gate, buttons: &[], move_speed: 400.0, most_ticks: line.len() + 60 };
         let hand = |t: usize| line[t.min(line.len() - 1)];
@@ -479,6 +480,6 @@ mod tests {
         let knots = problem.best_yaw(&line, APART, 1000, 1);
         let (best, _) = play(&problem, |t, _| Command { yaw: between(&knots, APART, t), ..hand(t) });
         assert!(own.is_through() && best.is_through());
-        assert!(best.speed > own.speed + 40.0 && best.ticks < own.ticks, "{own:?} {best:?}");
+        assert!(best.speed > own.speed + 5.0 && best.ticks < own.ticks, "{own:?} {best:?}");
     }
 }

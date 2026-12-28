@@ -1651,6 +1651,34 @@ pub fn make_turn(
     Ok(Edits { yaw: sorted_track(out), keys: merge_ranges(&ranges)?, strafe, turns, ..edits.clone() })
 }
 
+/// The yaw over ticks first..last - 1 through points ([tick, yaw], straight in between, the first at first). The yaw
+/// before first and from last on stays as it was. Turn blocks there are cut; auto-strafe there isn't allowed.
+pub fn set_yaw(edits: &Edits, first: i64, last: i64, points: &[(i64, f64)]) -> Res<Edits> {
+    if !(0 <= first && first < last && last <= edits.length - 1) {
+        return err(format!("yaw: needs 0 <= from < to <= {}", edits.length - 1));
+    }
+    let rising = points.windows(2).all(|w| w[0].0 < w[1].0);
+    if points.first().map(|p| p.0) != Some(first) || points[points.len() - 1].0 >= last || !rising {
+        return err("yaw: the points must start at from and rise to before to");
+    }
+    if !points.iter().all(|p| p.1.is_finite()) {
+        return err("yaw: a point isn't a number");
+    }
+    for r in &edits.strafe {
+        if to_int(&r["from"])? < last && to_int(&r["to"])? > first {
+            return err("yaw: auto-strafe aims these ticks");
+        }
+    }
+    let yaw = &edits.yaw;
+    let mut pinned = pin(yaw, Some(last), Side::After, yaw)?;
+    if first > 0 {
+        pinned = pin(&pinned, Some(first - 1), Side::Before, yaw)?;
+    }
+    let mut out: Vec<TK> = pinned.into_iter().filter(|k| !(first <= k.tick && k.tick < last)).collect();
+    out.extend(points.iter().map(|&(t, v)| TK::new(t, v, "linear")));
+    Ok(Edits { yaw: sorted_track(out), turns: cut_strafe(&edits.turns, first, last), ..edits.clone() })
+}
+
 /// Run one editor operation; returns the new edits and a short description.
 pub fn apply_op(edits: &Edits, op: &Map<String, Value>) -> Res<(Edits, String)> {
     let kind = op.get("op").cloned().unwrap_or(Value::Null);
@@ -1666,6 +1694,29 @@ pub fn apply_op(edits: &Edits, op: &Map<String, Value>) -> Res<(Edits, String)> 
         Some("length") => {
             let n = to_int(need(op, "length")?)?;
             Ok((set_length(edits, n)?, format!("length {} ticks", n)))
+        }
+        Some("yaw") => {
+            let (a, b) = (to_int(need(op, "from")?)?, to_int(need(op, "to")?)?);
+            let point = |p: &Value| -> Res<(i64, f64)> {
+                match p.as_array().map(|p| p.as_slice()) {
+                    Some([t, v]) => Ok((to_int(t)?, to_float(v)?)),
+                    _ => err("yaw: each point is a tick and a yaw"),
+                }
+            };
+            let points: Vec<(i64, f64)> = match need(op, "points")?.as_array() {
+                Some(points) => points.iter().map(point).collect::<Res<_>>()?,
+                None => return err("yaw: points must be a list"),
+            };
+            // ticks a faster yaw saved: what comes after moves back, so it still plays where it did
+            let cut = op.get("cut").map(to_int).transpose()?.unwrap_or(0);
+            if !(0 <= cut && cut < b - a) {
+                return err("yaw: can't cut that many ticks");
+            }
+            let mut new = set_yaw(edits, a, b, &points)?;
+            if cut > 0 {
+                new = delete_ticks(&new, b - cut, b)?;
+            }
+            Ok((new, format!("yaw of ticks {}..{} set", a, b - 1)))
         }
         Some("turn") => {
             let (a, b) = (to_int(need(op, "from")?)?, to_int(need(op, "to")?)?);

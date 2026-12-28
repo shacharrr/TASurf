@@ -125,6 +125,11 @@ recording on from that tick: everything before it stays as you edited it, and th
 new part comes in as keyframes and key ranges, checked to be exact. It's undoable,
 like any edit. (_This part is temporary and would become `saveloc` type_)
 
+**Faster yaw** (above the timeline): drag over the tick ruler to select a ramp or turn, and TASurf looks for a faster yaw
+there. It keeps your keys and ends in the same place going the same way, and says the speed and time gained. The result is
+ordinary yaw keyframes you can change, and Ctrl+Z takes it back. It needs a preview or run of the timeline first. What it
+gains, measured: [docs/research/steering-benchmark.md](docs/research/steering-benchmark.md).
+
 Recording also saves its start as `starts/<name>.json`, so you can write a
 timeline from the same spot. Recordings stop automatically after
 `tas_record_max_seconds` (default 600).

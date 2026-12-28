@@ -104,7 +104,7 @@
   // what changed since the prediction was made: the inputs (S.ver), the exact paths, the map, whether it's wanted
   const keyNow = simulate => [S.norm, S.ver, S.pv, S.run, W.ready, W.name, simulate, !!C];
   function begin(simulate) {
-    R = null; J.job = null; J.changed = new Map(); J.n = S.norm.length;
+    R = null; J.job = null; J.best = null; J.changed = new Map(); J.n = S.norm.length;
     if (!C) return;
     const inp = inputsNow(), startsInAir = !!(S.doc && S.doc.start && S.doc.start.on_ground === false);
     let best = null;
@@ -116,6 +116,7 @@
       J.changed.set(r, k);
       if (!best || k > best.k) best = { r, id, k };
     }
+    J.best = best;
     if (!simulate || !W.ready || !best || best.k >= inp.n) return;  // not wanted, no map, nothing to go on, or nothing changed
     if (best.k > 0) C.start_from_path(best.id, best.k); else if (!startAtZero(best.r)) return;
     R = { from: best.k, ref: best.r, x: [], y: [], z: [], vx: [], vy: [], vz: [], hspeed: [], ground: [], lost: [], events: [], done: false,
@@ -164,6 +165,20 @@
     if (R) { work(8); schedule(); }  // the first ticks now, in this frame
   }
 
+  // A faster yaw for ticks from..to - 1, their keys as they are, that ends in the same place going the same way (rust/movement's
+  // Problem::best_yaw). { points: [[tick, yaw]], before, after: { speed, ticks } }, or { error } saying why not.
+  const TRIES = 6000;  // under two seconds for a long ramp (docs/research/steering-benchmark.md)
+  function improve(from, to) {
+    update(false); J.key = null;  // the module holds the inputs as they are now; what was predicted is worked out again
+    if (!W.ready || !J.best || J.best.k < 1) return { error: "it needs the map and a preview or run of this timeline first" };
+    if (from < 1 || to - from < 20) return { error: "select at least 20 ticks, after the first one" };
+    const n = C.improve(J.best.id, J.best.k, from, to, TRIES);
+    if (!n) return { error: "found nothing faster that ends in the same place" };
+    const o = view(C.out(), 4 + 2 * n), points = [];
+    for (let i = 4; i < o.length; i += 2) points.push([o[i], Math.round(o[i + 1] * 1e4) / 1e4]);
+    return { points, before: { speed: o[0], ticks: o[1] }, after: { speed: o[2], ticks: o[3] } };
+  }
+
   // For checking the movement against the game (from the console): replay a run's own inputs from tick k (1 or later)
   // on, with err how far each tick ends from where the game put the player.
   function replay(r, k, ticks) {
@@ -208,7 +223,7 @@
   }
 
   window.Predict = {
-    update, losses,
+    update, losses, improve,
     result: () => R,
     // what to say about it: loading, why there's none, or where it starts
     status: () => W.loading ? "loading the map's brushes…" : W.error ? `no prediction: ${W.error}` : !R ? "" :
