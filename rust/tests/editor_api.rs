@@ -357,15 +357,15 @@ fn a_run_is_compared_and_drawn_small() {
     let s = Server::new();
     assert_eq!(s.get("/api/thumb?name=ed")["points"], json!(null));
     let mut rows = simulate(600, |_| 90.0, nothing);
-    rows[400..].iter_mut().for_each(|r| r.pos.0 += 5000.0); // a teleport
+    rows[400..].iter_mut().for_each(|r| r.pos[0] += 5000.0); // a teleport
     s.write("runs/ed_001.csv", &run_csv(&rows, &[("name", "ed")]));
     let thumb = s.get("/api/thumb?name=ed");
     let points = thumb["points"].as_array().unwrap();
     assert!(thumb["file"] == "ed_001.csv" && points.len() <= 242);
     assert_eq!(points.iter().filter(|p| p.is_null()).count(), 1);
     for (point, row) in [(&points[0], &rows[0]), (points.last().unwrap(), &rows[599])] {
-        near(point[0].as_f64().unwrap(), row.pos.0, 0.051);
-        near(point[1].as_f64().unwrap(), row.pos.1, 0.051);
+        near(point[0].as_f64().unwrap(), row.pos[0], 0.051);
+        near(point[1].as_f64().unwrap(), row.pos[1], 0.051);
     }
     let state = s.get("/api/open?name=ed");
     assert_eq!((&state["run"]["file"], state["run"]["kinds"].as_array().unwrap().len()), (&json!("ed_001.csv"), 600));

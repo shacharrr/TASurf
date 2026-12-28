@@ -160,19 +160,6 @@ pub fn fmod(a: f64, b: f64) -> f64 {
     }
 }
 
-const RAD_TO_DEG: f64 = 180.0 / std::f64::consts::PI;
-const DEG_TO_RAD: f64 = std::f64::consts::PI / 180.0;
-
-/// `math.degrees`
-pub fn degrees(x: f64) -> f64 {
-    x * RAD_TO_DEG
-}
-
-/// `math.radians`
-pub fn radians(x: f64) -> f64 {
-    x * DEG_TO_RAD
-}
-
 /// `math.hypot(x, y)`: CPython 3.12's own algorithm (lossless scaling, exact
 /// squares with fma, a differential correction), not the C library's hypot.
 pub fn hypot(x: f64, y: f64) -> f64 {
@@ -777,19 +764,11 @@ mod tests {
         let f = |s: &str| f64::from_bits(u64::from_str_radix(s.trim_start_matches("0x"), 16).unwrap());
         let mut n = 0;
         for line in include_str!("../testdata/cpython_math.txt").lines().filter(|l| !l.starts_with('#')) {
-            let p: Vec<&str> = line.split_whitespace().collect();
-            let (x, y) = (f(p[1]), f(p[2]));
-            match p[0] {
-                "hypot" => assert_eq!(hypot(x, y).to_bits(), f(p[3]).to_bits(), "{}", line),
-                "angle" => {
-                    assert_eq!(degrees(y.atan2(x)).to_bits(), f(p[3]).to_bits(), "{}", line);
-                    assert_eq!(radians(x).to_bits(), f(p[4]).to_bits(), "{}", line);
-                }
-                other => panic!("unknown case {}", other),
-            }
+            let p: Vec<f64> = line.split_whitespace().skip(1).map(f).collect();
+            assert_eq!(hypot(p[0], p[1]).to_bits(), p[2].to_bits(), "{}", line);
             n += 1;
         }
-        assert_eq!(n, 500);
+        assert_eq!(n, 400);
     }
 
     #[test]

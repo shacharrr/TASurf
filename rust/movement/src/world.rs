@@ -86,6 +86,11 @@ fn cell(v: f64) -> usize {
 type Entity = HashMap<String, String>;
 
 impl World {
+    /// Nothing but air.
+    pub fn empty() -> World {
+        World { planes: Vec::new(), solids: Vec::new(), triggers: Vec::new(), cells: vec![Vec::new(); CELLS * CELLS] }
+    }
+
     /// From the collision data `/api/mapclip` serves (format at the top of `rust/src/bspmap.rs`).
     pub fn parse(data: &[u8]) -> Result<World, String> {
         const BAD: &str = "not the map's collision data";
@@ -110,7 +115,7 @@ impl World {
             }
         }
 
-        let mut world = World { planes: Vec::new(), solids: Vec::new(), triggers: Vec::new(), cells: vec![Vec::new(); CELLS * CELLS] };
+        let mut world = World::empty();
         for b in 0..brushes {
             let at = 20 + b * 16;
             let (first, count, contents, model) = (need(at)? as usize, need(at + 4)? as usize, need(at + 8)?, need(at + 12)?);

@@ -365,6 +365,22 @@ fn minimise(first: &[f64], width: f64, tries: usize, seed: u64, cost: impl Fn(&[
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::steer::tests::SET;
+
+    #[test]
+    fn a_steer_turns_as_far_as_asked() {
+        let (air, start) = (World::empty(), Player::at([0.0; 3], [1000.0, 0.0, 0.0], false));
+        for (turn, ticks) in [(90.0, 35), (-20.0, 60), (3.0, 10)] {
+            let steer = steer_for_turn(&air, &SET, &start, &[], 400.0, ticks, turn).unwrap();
+            let mut player = start;
+            for _ in 0..ticks {
+                let cmd = steer::command(&player, steer, 400.0, 0);
+                player.tick(&air, &SET, &cmd);
+            }
+            assert!((heading(player.vel) - turn).abs() < 1e-6, "{turn}: {}", heading(player.vel));
+        }
+        assert_eq!(steer_for_turn(&air, &SET, &start, &[], 400.0, 10, 90.0), None);
+    }
 
     #[test]
     fn the_search_finds_a_minimum_and_repeats_itself() {

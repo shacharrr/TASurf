@@ -27,8 +27,10 @@ copies it would show something other than what it found.
 `movement.wasm` (139 KB) is committed, so running TASurf doesn't need the WebAssembly toolchain. A test fails when the
 crate's sources change without a rebuild (`cargo run -p tasurf-bench --bin build_wasm`).
 
-`physics.rs` stays for now (`physics.py` went with the Python back end): the run checks and Best yaw use it. It goes
-when the features built on it are replaced.
+The run checks and Best yaw (`rust/src/physics.rs`) use it too, so the air physics and its constants are written once in
+Rust. Checking all recorded runs gives the same report as before, and Best yaw the same yaws on all nine timelines.
+**[measured]** The plugin's auto-strafe (`strafe.sp`) has its own few lines, as SourcePawn can't call Rust; a test
+compares its constants. **[code]**
 
 Sine and cosine come from the system in the app and from Rust's own library in the page, so the two can differ in the
 last digit. **[assumed]** too small to matter over a timeline; the game's preview has the last word either way.

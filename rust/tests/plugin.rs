@@ -7,6 +7,7 @@ use serde_json::json;
 use tasurf::bake::{bake_inputs, read_baked, render_baked, FNV_OFFSET, FNV_PRIME, VIEW_PITCH_PER_LINE};
 use tasurf::camera::{CAM_BREAK, CAM_HALF, CAM_MARGIN, VIEW_YAW_PER_LINE};
 use tasurf::timeline::load_timeline;
+use tasurf_movement::player::{AIR_SPEED_CAP, DUCK_SPEED};
 
 #[track_caller]
 fn says(file: &str, lines: &[&str]) {
@@ -108,8 +109,8 @@ fn auto_strafe_reads_the_games_settings() {
     says(
         "tasurf/strafe.sp",
         &[
-            "#define AIR_SPEED_CAP 30.0",
-            "#define DUCK_SPEED_MULTIPLIER 0.34",
+            &format!("#define AIR_SPEED_CAP {AIR_SPEED_CAP:.1}"),
+            &format!("#define DUCK_SPEED_MULTIPLIER {DUCK_SPEED}"),
             "(g_LastButtons & IN_JUMP)", // the buttons played: auto bhop lets jump go in the air
             "ti.strafeSwing > 0.0 && g_LastSidemove != 0.0",
         ],

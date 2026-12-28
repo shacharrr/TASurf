@@ -37,12 +37,12 @@ pub fn of_command(player: &Player, cmd: &Command) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::player::Settings;
-    use crate::world::{tests::tacl, World};
+    use crate::world::World;
 
-    const SET: Settings = Settings {
+    pub const SET: Settings = Settings {
         dt: 0.015,
         gravity: 800.0,
         airaccelerate: 150.0,
@@ -57,7 +57,7 @@ mod tests {
     };
 
     fn after(speed: f64, steer: f64) -> (f64, f64) {
-        let world = World::parse(&tacl(&[], "")).unwrap();
+        let world = World::empty();
         let mut p = Player::at([0.0; 3], [speed, 0.0, 0.0], false);
         let cmd = command(&p, steer, 400.0, 0);
         p.tick(&world, &SET, &cmd);

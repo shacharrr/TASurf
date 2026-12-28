@@ -111,7 +111,7 @@ pub fn wish(yaw: f64, mut forward: f64, mut side: f64, maxspeed: f64) -> ([f64; 
 }
 
 /// Speed added along `dir` until the velocity along it reaches `target`, at most `most`.
-fn accelerate(vel: &mut Vec3, dir: [f64; 2], target: f64, most: f64) {
+pub fn accelerate(vel: &mut Vec3, dir: [f64; 2], target: f64, most: f64) {
     let missing = target - (vel[0] * dir[0] + vel[1] * dir[1]);
     if missing > 0.0 {
         let gain = most.min(missing);

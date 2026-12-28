@@ -21,6 +21,7 @@ path = "src/main.rs"
 members = ["app", "movement", "bench"]
 
 [dependencies]
+tasurf-movement = { path = "movement" }
 # preserve_order: JSON objects keep their key order (timelines are saved as written)
 # float_roundtrip: numbers parse to the nearest double
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

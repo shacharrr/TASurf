@@ -16,9 +16,9 @@ timeline.json ──bake──▶ <name>.tas ──tas_run──▶ engine ─�
 * **The plugin** is deliberately simple. It only does reset, playback,
   recording, comparison and drawing. It never interpolates, predicts or
   corrects anything.
-* **The engine is the simulator.** `rust/src/physics.rs` reimplements the air
-  movement equations only to sanity-check recorded runs; it never feeds
-  anything back into a run.
+* **The engine is the simulator.** TASurf's own copy of the movement
+  (`rust/movement`) only predicts, solves yaw and checks recorded runs; it never
+  feeds anything back into a run.
 
 ## Determinism model
 

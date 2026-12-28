@@ -1,43 +1,16 @@
-//! Reference air-movement model (Source SDK 2013 gamemovement) for sanity checks
-//! This never drives the simulation; the game engine is the
-//! ground truth. It re-predicts each recorded airborne tick from the previous one:
+//! Checks recorded runs against TASurf's movement (rust/movement), and finds the yaw that gains the most speed.
 //!
-//!   1. half gravity:      vz -= 0.5 * g * dt            (StartGravity)
-//!   2. clamp each axis to sv_maxvelocity                (CheckVelocity)
-//!   3. air acceleration:  wishspeed capped at 30 for the add-speed test (AirAccelerate)
-//!   4. move:              pos += v * dt   (TryPlayerMove; collisions clip v)
-//!   5. clamp, then the other half of gravity            (FinishGravity)
-//!
-//! Ticks where vz does not follow gravity exactly are "contact" ticks (a surface
-//! clipped the velocity, a trigger fired, ...) and are not checked.
+//! The game is the ground truth. Each airborne tick of a run is played again from the one before, as if nothing were
+//! near: ticks where vz does not follow gravity exactly are "contact" ticks (a surface clipped the velocity, a trigger
+//! fired, ...) and are not checked.
 
+use tasurf_movement::math::Vec3;
+use tasurf_movement::player::{accelerate, wish, Command, Player, Settings, AIR_SPEED_CAP};
+use tasurf_movement::world::World;
 
 use crate::buttons::IN_DUCK;
 use crate::py;
 use crate::runcsv::RunCsv;
-
-pub const AIR_SPEED_CAP: f64 = 30.0;
-
-/// min(a, b) and max(a, b): the first argument unless the second is strictly smaller/larger.
-pub fn pmin(a: f64, b: f64) -> f64 {
-    if b < a {
-        b
-    } else {
-        a
-    }
-}
-
-pub fn pmax(a: f64, b: f64) -> f64 {
-    if b > a {
-        b
-    } else {
-        a
-    }
-}
-
-fn pmax_all(xs: &[f64]) -> f64 {
-    xs[1..].iter().fold(xs[0], |m, &x| pmax(m, x))
-}
 
 #[derive(Clone, Copy, Debug)]
 pub struct AirParams {
@@ -48,67 +21,26 @@ pub struct AirParams {
     pub maxvelocity: f64,
 }
 
-/// Wish direction (unit, horizontal) and wish speed, as CheckParameters + AirMove compute them.
-pub fn wish(yaw_deg: f64, mut fmove: f64, mut smove: f64, maxspeed: f64) -> ((f64, f64), f64) {
-    let spd2 = fmove * fmove + smove * smove;
-    if spd2 > maxspeed * maxspeed && spd2 > 0.0 {
-        let r = maxspeed / spd2.sqrt();
-        fmove *= r;
-        smove *= r;
-    }
-    let y = py::radians(yaw_deg);
-    let (fx, fy) = (y.cos(), y.sin()); // forward with z zeroed and renormalised
-    let (rx, ry) = (y.sin(), -y.cos()); // right vector for roll 0
-    let (wx, wy) = (fx * fmove + rx * smove, fy * fmove + ry * smove);
-    let wishspeed = py::hypot(wx, wy);
-    if wishspeed == 0.0 {
-        return ((0.0, 0.0), 0.0);
-    }
-    ((wx / wishspeed, wy / wishspeed), pmin(wishspeed, maxspeed))
-}
-
-pub fn air_accelerate(
-    vx: f64,
-    vy: f64,
-    wishdir: (f64, f64),
-    wishspeed: f64,
-    airaccelerate: f64,
-    dt: f64,
-    surface_friction: f64,
-) -> (f64, f64) {
-    let wishspd = pmin(wishspeed, AIR_SPEED_CAP);
-    let current = vx * wishdir.0 + vy * wishdir.1;
-    let add = wishspd - current;
-    if add <= 0.0 {
-        return (vx, vy);
-    }
-    let accel = pmin(airaccelerate * wishspeed * dt * surface_friction, add);
-    (vx + accel * wishdir.0, vy + accel * wishdir.1)
-}
-
-fn clamp(v: f64, limit: f64) -> f64 {
-    pmax(-limit, pmin(limit, v))
-}
-
-pub type Vec3 = (f64, f64, f64);
-
-/// Predict (pos, vel) after one collision-free air tick.
-pub fn predict_air_tick(pos: Vec3, vel: Vec3, yaw: f64, fmove: f64, smove: f64, p: &AirParams, surface_friction: f64) -> (Vec3, Vec3) {
-    let (mut vx, mut vy, mut vz) = vel;
-    vz -= 0.5 * p.gravity * p.dt;
-    vx = clamp(vx, p.maxvelocity);
-    vy = clamp(vy, p.maxvelocity);
-    vz = clamp(vz, p.maxvelocity);
-    let (wishdir, wishspeed) = wish(yaw, fmove, smove, p.maxspeed);
-    let (ax, ay) = air_accelerate(vx, vy, wishdir, wishspeed, p.airaccelerate, p.dt, surface_friction);
-    vx = ax;
-    vy = ay;
-    let new_pos = (pos.0 + vx * p.dt, pos.1 + vy * p.dt, pos.2 + vz * p.dt);
-    vx = clamp(vx, p.maxvelocity);
-    vy = clamp(vy, p.maxvelocity);
-    vz = clamp(vz, p.maxvelocity);
-    vz -= 0.5 * p.gravity * p.dt;
-    (new_pos, (vx, vy, vz))
+/// Where one tick in the open air takes a player.
+pub fn air_tick(air: &World, p: &AirParams, pos: Vec3, vel: Vec3, cmd: &Command, surface_friction: f64) -> Player {
+    let AirParams { dt, gravity, airaccelerate, maxspeed, maxvelocity } = *p;
+    // the rest only counts on the ground
+    let ground = Settings {
+        accelerate: 0.0,
+        friction: 0.0,
+        stopspeed: 0.0,
+        stepsize: 0.0,
+        bounce: 0.0,
+        bunnyhop: 1.0,
+        dt,
+        gravity,
+        airaccelerate,
+        maxspeed,
+        maxvelocity,
+    };
+    let mut player = Player { friction: surface_friction, ..Player::at(pos, vel, false) };
+    player.tick(air, &ground, cmd);
+    player
 }
 
 // --------------------------------------------------------------------------
@@ -180,10 +112,7 @@ impl CheckReport {
                 py::fixed(self.perpendicular_max_err, 6)
             ));
         } else {
-            out.push(
-                "perpendicular-strafe ticks: none in this run (wish direction never perpendicular to velocity within 0.1%)"
-                    .into(),
-            );
+            out.push("perpendicular-strafe ticks: none in this run (wish direction never perpendicular to velocity within 0.1%)".into());
         }
         out
     }
@@ -191,9 +120,9 @@ impl CheckReport {
 
 /// The message for a missing header.
 pub fn header_float(run: &RunCsv, key: &str) -> Result<f64, String> {
-    let v = run.get(key).ok_or_else(|| {
-        py::repr_str(&format!("run CSV header has no {}; was it written by the TASurf plugin?", py::repr_str(key)))
-    })?;
+    let v = run
+        .get(key)
+        .ok_or_else(|| py::repr_str(&format!("run CSV header has no {}; was it written by the TASurf plugin?", py::repr_str(key))))?;
     let first = v.split_whitespace().next().ok_or_else(|| "list index out of range".to_string())?;
     py::parse_float(first)
 }
@@ -214,7 +143,7 @@ pub fn params_from_run(run: &RunCsv) -> Result<(AirParams, Vec<String>), String>
     }
     let sv_maxspeed = header_float(run, "cvar.sv_maxspeed")?;
     let player_maxspeed = if run.has("player.maxspeed") { header_float(run, "player.maxspeed")? } else { sv_maxspeed };
-    let maxspeed = if player_maxspeed != 0.0 { pmin(sv_maxspeed, player_maxspeed) } else { sv_maxspeed };
+    let maxspeed = if player_maxspeed != 0.0 { sv_maxspeed.min(player_maxspeed) } else { sv_maxspeed };
     Ok((
         AirParams {
             dt: interval * lagged,
@@ -252,6 +181,7 @@ pub fn check_run(run: &RunCsv) -> Result<CheckReport, String> {
     let (btn, ground, ducked) = (run.ints("buttons")?, run.ints("on_ground")?, run.ints("ducked")?);
     let ticks = run.ints("tick")?;
     let p = params;
+    let air = World::empty();
 
     for i in 1..n {
         let j = i - 1;
@@ -265,20 +195,22 @@ pub fn check_run(run: &RunCsv) -> Result<CheckReport, String> {
         }
         rep.air_ticks += 1;
         rep.kinds[i] = "contact";
-        let expected_vz = clamp(clamp(vz[j] - 0.5 * p.gravity * p.dt, p.maxvelocity) - 0.5 * p.gravity * p.dt, p.maxvelocity);
+        let clamp = |v: f64| v.clamp(-p.maxvelocity, p.maxvelocity);
+        let expected_vz = clamp(clamp(vz[j] - 0.5 * p.gravity * p.dt) - 0.5 * p.gravity * p.dt);
         if (vz[i] - expected_vz).abs() > 1e-3 + 1e-6 * vz[i].abs() {
             continue;
         }
         rep.free_flight += 1;
 
-        let (pos, vel) = ((x[j], y[j], z[j]), (vx[j], vy[j], vz[j]));
+        let cmd = Command { yaw: yaw[i], forward: fwd[i], side: side[i], buttons: 0 };
+        let (from, went) = (([x[j], y[j], z[j]], [vx[j], vy[j], vz[j]]), ([x[i], y[i], z[i]], [vx[i], vy[i], vz[i]]));
+        let furthest = |a: Vec3, b: Vec3| (0..3).map(|k| (a[k] - b[k]).abs()).fold(0.0, f64::max);
         let mut results: [(bool, f64, f64); 2] = [(false, 0.0, 0.0); 2];
         for (slot, friction) in [1.0, 0.25].into_iter().enumerate() {
-            let (ppos, pvel) = predict_air_tick(pos, vel, yaw[i], fwd[i], side[i], &p, friction);
-            let verr = pmax_all(&[(pvel.0 - vx[i]).abs(), (pvel.1 - vy[i]).abs(), (pvel.2 - vz[i]).abs()]);
-            let perr = pmax_all(&[(ppos.0 - x[i]).abs(), (ppos.1 - y[i]).abs(), (ppos.2 - z[i]).abs()]);
+            let player = air_tick(&air, &p, from.0, from.1, &cmd, friction);
+            let (perr, verr) = (furthest(player.pos, went.0), furthest(player.vel, went.1));
             let vtol = 1e-2 + 1e-5 * py::hypot(vx[i], vy[i]);
-            let ptol = 1e-2 + 1e-5 * pmax_all(&[x[i].abs(), y[i].abs(), z[i].abs()]);
+            let ptol = 1e-2 + 1e-5 * furthest(went.0, [0.0; 3]);
             results[slot] = (verr <= vtol && perr <= ptol, verr, perr);
         }
         rep.kinds[i] = "free";
@@ -314,12 +246,12 @@ pub fn check_run(run: &RunCsv) -> Result<CheckReport, String> {
         let (wishdir, wishspeed) = wish(yaw[i], fwd[i], side[i], p.maxspeed);
         let speed = py::hypot(vx[j], vy[j]);
         let full_add = p.airaccelerate * wishspeed * p.dt >= AIR_SPEED_CAP;
-        if !(wishdir.0 == 0.0 && wishdir.1 == 0.0) && speed > 0.0 && full_add {
-            let c = vx[j] * wishdir.0 + vy[j] * wishdir.1;
+        if wishdir != [0.0; 2] && speed > 0.0 && full_add {
+            let c = vx[j] * wishdir[0] + vy[j] * wishdir[1];
             if c.abs() <= 1e-3 * speed {
                 rep.perpendicular += 1;
                 let e = (py::hypot(vx[i], vy[i]) - (speed * speed + AIR_SPEED_CAP * AIR_SPEED_CAP).sqrt()).abs();
-                rep.perpendicular_max_err = pmax(rep.perpendicular_max_err, e);
+                rep.perpendicular_max_err = rep.perpendicular_max_err.max(e);
             }
         }
     }
@@ -329,21 +261,12 @@ pub fn check_run(run: &RunCsv) -> Result<CheckReport, String> {
 // --------------------------------------------------------------------------
 // the best yaw, for the editor
 
-pub fn speed_after_air_accel(vx: f64, vy: f64, yaw: f64, fmove: f64, smove: f64, p: &AirParams) -> f64 {
+/// Horizontal speed after a tick of air acceleration.
+pub fn speed_after(vx: f64, vy: f64, yaw: f64, fmove: f64, smove: f64, p: &AirParams) -> f64 {
     let (wishdir, wishspeed) = wish(yaw, fmove, smove, p.maxspeed);
-    let (nx, ny) = air_accelerate(vx, vy, wishdir, wishspeed, p.airaccelerate, p.dt, 1.0);
-    py::hypot(nx, ny)
-}
-
-/// Whether a comes before b, by the first number that differs.
-fn tuple_lt(a: (f64, f64, f64), b: (f64, f64, f64)) -> bool {
-    if a.0 != b.0 {
-        return a.0 < b.0;
-    }
-    if a.1 != b.1 {
-        return a.1 < b.1;
-    }
-    a.2 < b.2
+    let mut vel = [vx, vy, 0.0];
+    accelerate(&mut vel, wishdir, wishspeed.min(AIR_SPEED_CAP), p.airaccelerate * wishspeed * p.dt);
+    py::hypot(vel[0], vel[1])
 }
 
 /// Yaw that maximises horizontal speed after one tick of air acceleration, for the
@@ -358,20 +281,16 @@ pub fn best_yaw(vx: f64, vy: f64, fmove: f64, smove: f64, p: &AirParams, current
     let speed = py::hypot(vx, vy);
     let (_, wishspeed) = wish(0.0, fmove, smove, p.maxspeed);
     let accel = p.airaccelerate * wishspeed * p.dt;
-    let c_star = pmax(AIR_SPEED_CAP - accel, 0.0);
-    let phi = if speed > 0.0 { py::degrees(pmin(1.0, c_star / speed).acos()) } else { 0.0 };
-    let theta = py::degrees(vy.atan2(vx));
-    let delta = py::degrees((-smove).atan2(fmove)); // wish direction relative to the view yaw
+    let c_star = (AIR_SPEED_CAP - accel).max(0.0);
+    let phi = if speed > 0.0 { (c_star / speed).min(1.0).acos().to_degrees() } else { 0.0 };
+    let theta = vy.atan2(vx).to_degrees();
+    let delta = (-smove).atan2(fmove).to_degrees(); // wish direction relative to the view yaw
     let near = |a: f64| a + 360.0 * py::round_int((current_yaw - a) / 360.0);
-    let candidates = [near(theta + phi - delta), near(theta - phi - delta)];
-    let mut best: Option<(f64, f64, f64)> = None;
-    for a in candidates {
-        let item = (py::round(speed_after_air_accel(vx, vy, a, fmove, smove, p), 9), -(a - current_yaw).abs(), a);
-        best = match best {
-            Some(b) if !tuple_lt(b, item) => Some(b),
-            _ => Some(item),
-        };
-    }
-    let b = best?.2;
-    Some((b, speed_after_air_accel(vx, vy, b, fmove, smove, p), speed_after_air_accel(vx, vy, current_yaw, fmove, smove, p)))
+    let gain = |yaw: f64| speed_after(vx, vy, yaw, fmove, smove, p);
+    // two yaws that gain as much, to a rounding: the nearer one
+    let (a, b) = (near(theta + phi - delta), near(theta - phi - delta));
+    let as_good = (gain(a) - gain(b)).abs() < 1e-9;
+    let a_better = if as_good { (a - current_yaw).abs() <= (b - current_yaw).abs() } else { gain(a) > gain(b) };
+    let best = if a_better { a } else { b };
+    Some((best, gain(best), gain(current_yaw)))
 }

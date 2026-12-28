@@ -252,7 +252,7 @@ fn ramp(name: &str) {
 
 /// In the air, with nothing to hit: the way to steer, the speed after `ticks`, and how far off the way it should go.
 fn air() {
-    let empty = World::parse(&[b"TACL".as_slice(), &[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]].concat()).unwrap();
+    let empty = World::empty();
     let set = Settings {
         dt: 0.015,
         gravity: 800.0,

@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Map, Value};
 use tasurf::bake::{bake_inputs, render_baked, TickInput};
 use tasurf::editdoc::{apply_edits, apply_op, normalized, Edits};
-use tasurf::physics::{predict_air_tick, AirParams, Vec3};
+use tasurf::physics::{air_tick, AirParams};
 use tasurf::py::{bits_to_float, float_to_bits};
 use tasurf::timeline::{parse_timeline, Timeline};
+use tasurf_movement::{math::Vec3, player::Command, world::World};
 
 pub const SURF: AirParams = AirParams { dt: 0.015, gravity: 800.0, airaccelerate: 150.0, maxspeed: 250.0, maxvelocity: 3500.0 };
 
@@ -166,7 +167,7 @@ pub struct Row {
 
 impl Row {
     fn line(&self) -> String {
-        let xyz = |v: Vec3| [f32(v.0), f32(v.1), f32(v.2)];
+        let xyz = |v: Vec3| v.map(f32);
         let (pos, vel) = (xyz(self.pos), xyz(self.vel));
         let six = |v: &[f64]| v.iter().map(|c| format!("{c:.6}")).collect::<Vec<_>>().join(",");
         let hex = |v: &[f64]| v.iter().map(|c| float_to_bits(*c)).collect::<Vec<_>>().join(",");
@@ -221,17 +222,18 @@ pub fn run_csv(rows: &[Row], header: &[(&str, &str)]) -> String {
     text
 }
 
-/// `n` free-flight ticks holding D, as the reference model plays them (rounded to float32 like the game's). `event` can
+/// `n` free-flight ticks holding D, as TASurf's movement plays them (rounded to float32 like the game's). `event` can
 /// change the state after a tick, as a map trigger would.
 pub fn simulate(n: usize, yaw: impl Fn(f64) -> f64, event: impl Fn(usize, Vec3, Vec3) -> (Vec3, Vec3)) -> Vec<Row> {
-    let round = |v: Vec3| (f32(v.0), f32(v.1), f32(v.2));
-    let (mut pos, mut vel) = ((0.0, 0.0, 500.0), (600.0, 0.0, 0.0));
+    let air = World::empty();
+    let (mut pos, mut vel) = ([0.0, 0.0, 500.0], [600.0, 0.0, 0.0]);
     (0..n)
         .map(|tick| {
             if tick > 0 {
-                (pos, vel) = predict_air_tick(pos, vel, yaw(tick as f64), 0.0, 400.0, &SURF, 1.0);
-                (pos, vel) = event(tick, pos, vel);
-                (pos, vel) = (round(pos), round(vel));
+                let cmd = Command { yaw: yaw(tick as f64), side: 400.0, ..Command::default() };
+                let player = air_tick(&air, &SURF, pos, vel, &cmd, 1.0);
+                (pos, vel) = event(tick, player.pos, player.vel);
+                (pos, vel) = (pos.map(f32), vel.map(f32));
             }
             Row { tick, yaw: yaw(tick as f64), side: 400.0, buttons: 1024, pos, vel, ground: false }
         })
