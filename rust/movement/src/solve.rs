@@ -165,20 +165,58 @@ impl Problem<'_> {
         wobble: impl Fn(&[f64]) -> f64,
         play: impl Fn(usize, &Player, f64) -> Command,
     ) -> Vec<f64> {
-        let cost =
-            |knots: &[f64], apart: usize| self.play(&self.start, 0, |t, p| play(t, p, between(knots, apart, t))).cost(self) + wobble(knots);
-        let mut knots = Vec::new();
-        for coarse in [4, 2, 1] {
-            let now = apart * coarse;
-            // the line it came from may be better than what its rougher copy was made to be
-            let own = averages(first, now);
-            let finer: Vec<f64> =
-                if knots.is_empty() { own.clone() } else { (0..own.len()).map(|i| between(&knots, now * 2, i * now)).collect() };
-            let from = if cost(&own, now) < cost(&finer, now) { own } else { finer };
-            knots = minimise(&from, width, tries / 3, seed, |k| cost(k, now));
-        }
-        knots
+        refine(first, apart, tries, seed, width, |knots, apart| {
+            self.play(&self.start, 0, |t, p| play(t, p, between(knots, apart, t))).cost(self) + wobble(knots)
+        })
     }
+}
+
+/// How far a player is from being where and how fast another one is, in units: the speed between them counts for as far
+/// as it takes them apart in `AHEAD` seconds.
+pub fn apart(a: &Player, b: &Player) -> f64 {
+    length(add(a.pos, b.pos, -1.0)) + AHEAD * length(add(a.vel, b.vel, -1.0))
+}
+
+const AHEAD: f64 = 0.5;
+
+/// The yaw, every `every` ticks, that brings the commands `line` from `start` closest to `end` on their last tick, going
+/// the same way as fast, so what was played after `end` still works.
+#[allow(clippy::too_many_arguments)]
+pub fn yaw_back(
+    world: &World,
+    set: &Settings,
+    start: &Player,
+    line: &[Command],
+    end: &Player,
+    every: usize,
+    tries: usize,
+    seed: u64,
+) -> Vec<f64> {
+    refine(&unwrapped(line), every, tries, seed, 2.0, |knots, every| apart(&play_yaw(world, set, start, line, knots, every), end))
+}
+
+/// Where the commands `line` take the player with another yaw, given every `every` ticks.
+pub fn play_yaw(world: &World, set: &Settings, start: &Player, line: &[Command], knots: &[f64], every: usize) -> Player {
+    let mut player = *start;
+    for (t, cmd) in line.iter().enumerate() {
+        player.tick(world, set, &Command { yaw: between(knots, every, t), ..*cmd });
+    }
+    player
+}
+
+/// Improve a curve given a number a tick: the number at every `apart` ticks that costs the least, straight in between.
+fn refine(first: &[f64], apart: usize, tries: usize, seed: u64, width: f64, cost: impl Fn(&[f64], usize) -> f64) -> Vec<f64> {
+    let mut knots = Vec::new();
+    for coarse in [4, 2, 1] {
+        let now = apart * coarse;
+        // the line it came from may be better than what its rougher copy was made to be
+        let own = averages(first, now);
+        let finer: Vec<f64> =
+            if knots.is_empty() { own.clone() } else { (0..own.len()).map(|i| between(&knots, now * 2, i * now)).collect() };
+        let from = if cost(&own, now) < cost(&finer, now) { own } else { finer };
+        knots = minimise(&from, width, tries / 3, seed, |k| cost(k, now));
+    }
+    knots
 }
 
 /// The one steer that, held for `ticks`, turns the velocity by `turn` degrees (left positive). Turning evenly costs the

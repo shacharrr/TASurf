@@ -536,6 +536,7 @@
     <span class="seg"><input id="opn" type="number" min="1" step="1" value="10" title="Ticks to insert, or to delete without a selection"><button id="insbtn" title="Insert copies of the cursor's tick before it (I)">Insert</button><button id="delbtn" title="Delete the selected ticks (Shift+Delete)">Delete</button></span>
     <button id="turnbtn" title="Generate a turn over the selected ticks (T)">Turn…</button>
     <button id="fasterbtn" title="Find a faster yaw for the selected ticks: same keys, ends in the same place going the same way. Undo takes it back">Faster yaw</button>
+    <button id="backbtn" title="After an edit: aim the selected ticks so they end where your line was before your edits, going the same way as fast. What comes after then plays as it did. Same keys; undo takes it back">Back to my line</button>
     <button id="lookbtn2" title="Look: generate the pitch replays show (L)">Look…</button>
     <button id="recfrombtn" title="Record from here: the game plays you to this tick, then records you (R)"><i data-ic="record" class="rec"></i>Record from here</button>
 
@@ -1184,6 +1185,7 @@ try { Object.assign(SETTINGS, JSON.parse(localStorage.getItem("tasurf.settings")
 const S = {
   name: null, doc: null, norm: null, dirty: false, error: null, warnings: [],
   preview: null, analysis: null, run: null, ghost: null, runs: [],
+  line: null,  // the path from before your edits (since you opened it, ran it or took a Faster yaw): what Back to my line goes to
   tick: 0, view: { start: 0, span: 600 }, sel: null,
   undo: [], redo: [], seq: 0, applied: 0, request: null,
   pv: null, hash: null, pvRequest: null, pvHash: null, pvQueued: false, game: null,
@@ -1530,7 +1532,11 @@ function freeSpan(key, t, ignore) {
 
 // ---------------------------------------------------------------- server sync
 let updateTimer = null;
-function inputsChanged() { S.ver++; PM.ver++; }
+function inputsChanged() {
+  S.ver++; PM.ver++;
+  // the first edit since your line was settled leaves the path the game played before it (S.hash is still that one's)
+  if (!S.line) S.line = [S.pv, S.run].find(p => p && p.hash && p.hash === S.hash) || null;
+}
 function changed() {
   S.dirty = true; inputsChanged();
   if (S.sel && S.sel.type === "yaw" && !S.norm.yaw[S.sel.index]) S.sel = null;
@@ -1599,7 +1605,7 @@ async function applyOp(op) {
   await flush();
   if (S.error) { status("fix the error first", "bad"); return false; }
   const edits = currentEdits();
-  const before = snapshot();
+  const before = snapshot(), length = S.norm.length;
   const r = await api("/api/op", { name: S.name, doc: S.doc, edits, op });
   if (r.error) { status(r.error, "bad"); return false; }
   S.undo.push(before); if (S.undo.length > 200) S.undo.shift(); S.redo = [];
@@ -1607,6 +1613,7 @@ async function applyOp(op) {
   Object.assign(S.norm, { length: r.norm.length, yaw: r.norm.yaw, pitch: r.norm.pitch, keys: r.norm.keys, strafe: r.norm.strafe || [],
     view_pitch: r.norm.view_pitch || null, turns: r.norm.turns || [], ad_by_hand: r.norm.ad_by_hand || [] });
   inputsChanged();
+  if (r.norm.length !== length) S.line = null;  // its ticks are other ones now
   S.doc = r.doc; S.preview = r.preview; S.analysis = r.analysis; S.warnings = r.warnings || []; S.hash = r.hash || null;
   S.error = null; S.dirty = true; S.sel = null;
   S.tick = clampTick(S.tick);
@@ -1681,6 +1688,7 @@ async function pollRequest(id) {
 async function refreshRuns() {
   await flush();
   const r = await api("/api/state", { name: S.name, doc: S.doc });
+  if (r.run && (!S.run || r.run.file !== S.run.file)) S.line = null;  // you ran it: this is your line now
   S.run = r.run; S.ghost = r.ghost; S.runs = r.runs || []; S.pv = r.pv || null;
   if (!r.error) { S.preview = r.preview; S.analysis = r.analysis; S.hash = r.hash || null; }
   render();
@@ -1730,7 +1738,7 @@ async function openTimeline(name) {
   leavePages();
   Object.assign(S, { name, doc: r.doc, norm: r.norm, preview: r.preview, analysis: r.analysis, run: r.run,
     ghost: r.ghost, runs: r.runs || [], error: r.error, warnings: r.warnings || [], dirty: false,
-    undo: [], redo: [], sel: null, tick: 0, pv: r.pv || null, hash: r.hash || null, pvQueued: false });
+    undo: [], redo: [], sel: null, tick: 0, line: null, pv: r.pv || null, hash: r.hash || null, pvQueued: false });
   if (!S.norm) { showErrors(); status("the timeline has an error; fix it in the JSON file", "bad"); return true; }
   location.hash = name;
   $("tlname").textContent = name; $("tlmap").textContent = S.norm.map || "";
@@ -3162,6 +3170,7 @@ $("insbtn").onclick = insertTicks;
 $("delbtn").onclick = deleteTicks;
 $("turnbtn").onclick = () => turnSelected();
 $("fasterbtn").onclick = fasterYaw;
+$("backbtn").onclick = backToLine;
 $("recfrombtn").onclick = recordFrom;
 $("hitprev").onclick = () => { const hh = pathHits().filter(x => x.t < S.tick).pop(); if (hh) setTick(hh.t); };
 $("hitnext").onclick = () => { const hh = pathHits().find(x => x.t > S.tick); if (hh) setTick(hh.t); };
@@ -3935,21 +3944,43 @@ function turnShape() {
     : ticks ? `≈ ${ticks} ticks a side at ${Math.round(v)} u/s` : "sweeps this far either side";
   if (turnStraight() && !$("theading").value) turnHeading();
 }
+// The ticks to solve the yaw of, [from, to), or null when there's no saying (the status says why)
+function solveRange(what) {
+  if (!S.norm) return null;
+  if (!S.range) { status(`select ${what} first (drag over the tick ruler)`, "warn"); return null; }
+  const from = S.range[0], to = Math.min(S.range[1] + 1, S.norm.length - 1);
+  if ((S.norm.strafe || []).some(r => r.from < to && r.to > from)) { status("auto-strafe already aims some of these ticks: select ticks without it", "warn"); return null; }
+  return [from, to];
+}
+// What a search for a yaw finds, or null (the status says why). It holds the page, so say first what it's doing.
+async function solveYaw(doing, search) {
+  status(doing);
+  await new Promise(done => setTimeout(done, 30));
+  const r = search();
+  if (!r.error) return r;
+  status(r.error, "warn"); render();
+  return null;
+}
 // Faster yaw: the selected ticks' yaw made faster from the line it is now (docs/research/steering-benchmark.md)
 async function fasterYaw() {
-  if (!S.norm) return;
-  if (!S.range) { status("select the ticks of the ramp or turn first (drag over the tick ruler)", "warn"); return; }
-  const from = S.range[0], to = Math.min(S.range[1] + 1, S.norm.length - 1);
-  if ((S.norm.strafe || []).some(r => r.from < to && r.to > from)) { status("auto-strafe already aims some of these ticks: select ticks without it", "warn"); return; }
-  status("looking for a faster yaw…");
-  await new Promise(done => setTimeout(done, 30));  // show that before the search holds the page
-  const r = Predict.improve(from, to);
-  if (r.error) { status(r.error, "warn"); render(); return; }
+  const range = solveRange("the ticks of the ramp or turn"); if (!range) return;
+  const [from, to] = range, r = await solveYaw("looking for a faster yaw…", () => Predict.improve(from, to)); if (!r) return;
   const time = (r.before.ticks - r.after.ticks) * dtTick();
   const cut = Math.max(0, Math.round(r.before.ticks - r.after.ticks));  // it gets there sooner: so does what comes after
   if (await applyOp({ op: "yaw", from, to, points: r.points, cut })) {
-    S.range = [from, to - 1 - cut]; render();
+    S.range = [from, to - 1 - cut]; S.line = null; render();
     status(`${Math.round(r.before.speed)} → ${Math.round(r.after.speed)} u/s where the ticks end, ${time.toFixed(3)} s sooner. Ctrl+Z undoes it`, "good");
+  }
+}
+// Back to my line: after an edit, the selected ticks end where the line was before it again (docs/research/back-to-your-line.md)
+async function backToLine() {
+  const line = S.line || S.run;
+  if (S.norm && !line) { status("it needs the path from before your edit: a preview or a run", "warn"); return; }
+  const range = solveRange("the ticks after your edit"); if (!range) return;
+  const [from, to] = range, r = await solveYaw("looking for a way back to your line…", () => Predict.rejoin(from, to, line)); if (!r) return;
+  if (await applyOp({ op: "yaw", from, to, points: r.points })) {
+    S.range = [from, to - 1]; render();
+    status(`tick ${to - 1} ends ${r.after.toFixed(1)} u from your line, it was ${r.before.toFixed(1)} u off. Ctrl+Z undoes it`, "good");
   }
 }
 function openTurn() {

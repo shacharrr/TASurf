@@ -6,10 +6,10 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use crate::math::Vec3;
+use crate::math::{add, length, Vec3};
 use crate::path::{Path, Tick};
 use crate::player::{Command, Event, Player, Settings};
-use crate::solve::{between, Gate, Problem};
+use crate::solve::{apart, between, play_yaw, yaw_back, Gate, Problem};
 use crate::strafe::{Before, Input, Strafe};
 use crate::world::World;
 
@@ -212,11 +212,51 @@ pub extern "C" fn losses(path: u32, from: usize, to: usize, stamina: f64) -> f64
     })
 }
 
-/// How far apart the yaw keys `improve` writes are.
+/// How far apart the yaw keys `improve` and `rejoin` write are.
 const KEYS_APART: usize = 10;
 /// How far off its own end the better line may end: units, and degrees.
 const WIDE: f64 = 16.0;
 const TURNED: f64 = 3.0;
+
+/// Ticks `from..to` of the timeline as they play: the player as they start and as they end, and what they press.
+struct Stretch {
+    start: Player,
+    end: Player,
+    line: Vec<Command>,
+}
+
+impl Page {
+    /// The state before `from` comes from the path, which the timeline follows up to tick `k`. None past a teleport.
+    fn stretch(&self, world: &World, path: &Path, k: usize, from: usize, to: usize) -> Option<Stretch> {
+        let first = k.min(from);
+        let mut player = path.player(world, first);
+        let mut before = path.before(first, self.inputs[first - 1].hand.yaw);
+        let mut start = player;
+        let mut line = Vec::new();
+        for (t, input) in self.inputs.iter().enumerate().take(to).skip(first) {
+            if t == from {
+                start = player;
+            }
+            let cmd = input.play(&player, &before, &path.set, self.autobhop);
+            before = Before { yaw: input.hand.yaw, side: cmd.side };
+            if t >= from {
+                line.push(cmd);
+            }
+            if player.tick(world, &path.set, &cmd).event == Event::Teleport && t >= from {
+                return None;
+            }
+        }
+        Some(Stretch { start, end: player, line })
+    }
+
+    /// Answer with yaw keys for the ticks from `from` on, as a curve gives them. Returns how many.
+    fn give_keys(&mut self, from: usize, ticks: usize, knots: &[f64]) -> usize {
+        let last = ticks - 1;
+        let keys = (0..last).step_by(KEYS_APART).chain([last]);
+        self.out.extend(keys.clone().flat_map(|t| [(from + t) as f64, between(knots, KEYS_APART, t)]));
+        keys.count()
+    }
+}
 
 /// A faster yaw for ticks `from..to` of the timeline, with its keys as they are, through the same gate: where its own
 /// line ends, going the same way. The state before `from` comes from the path, which the timeline follows up to tick `k`.
@@ -226,40 +266,41 @@ const TURNED: f64 = 3.0;
 pub extern "C" fn improve(path: u32, k: usize, from: usize, to: usize, tries: usize) -> usize {
     page(|p| {
         p.out.clear();
-        let Some(world) = &p.world else { return 0 };
-        let (path, start) = (&p.paths[&path], k.min(from));
-        let (mut player, set) = (path.player(world, start), path.set);
-        let mut before = path.before(start, p.inputs[start - 1].hand.yaw);
-        let mut line = Vec::new();
-        let mut at = player;
-        for (t, input) in p.inputs.iter().enumerate().take(to).skip(start) {
-            if t == from {
-                at = player;
-            }
-            let cmd = input.play(&player, &before, &set, p.autobhop);
-            before = Before { yaw: input.hand.yaw, side: cmd.side };
-            if t >= from {
-                line.push(cmd);
-            }
-            if player.tick(world, &set, &cmd).event == Event::Teleport && t >= from {
-                return 0; // no way through to compare with
-            }
-        }
-        let gate = Gate::at(&player, WIDE, TURNED);
-        let problem = Problem { world, set, start: at, gate, buttons: &[], move_speed: 0.0, most_ticks: line.len() + 60 };
+        let (Some(world), path) = (&p.world, &p.paths[&path]) else { return 0 };
+        let Some(Stretch { start, end, line }) = p.stretch(world, path, k, from, to) else { return 0 };
+        let gate = Gate::at(&end, WIDE, TURNED);
+        let problem = Problem { world, set: path.set, start, gate, buttons: &[], move_speed: 0.0, most_ticks: line.len() + 60 };
         let hand = |t: usize| line[t.min(line.len() - 1)];
-        let own = problem.play(&at, 0, |t, _| hand(t));
+        let own = problem.play(&start, 0, |t, _| hand(t));
         let knots = problem.best_yaw(&line, KEYS_APART, tries, 1);
-        let best = problem.play(&at, 0, |t, _| Command { yaw: between(&knots, KEYS_APART, t), ..hand(t) });
+        let best = problem.play(&start, 0, |t, _| Command { yaw: between(&knots, KEYS_APART, t), ..hand(t) });
         let (Some(own_ticks), Some(best_ticks)) = (own.ticks, best.ticks) else { return 0 };
         if !best.is_through() || best.cost(&problem) >= own.cost(&problem) {
             return 0;
         }
         p.out.extend([own.speed, own_ticks, best.speed, best_ticks]);
-        let last = line.len() - 1;
-        for t in (0..last).step_by(KEYS_APART).chain([last]) {
-            p.out.extend([(from + t) as f64, between(&knots, KEYS_APART, t)]);
+        p.give_keys(from, line.len(), &knots)
+    })
+}
+
+/// A yaw for ticks `from..to` of the timeline, with its keys as they are, that ends where the path `back_to` was on that
+/// tick, going the same way as fast. The state before `from` comes from `path`, as for `improve`. `out`: how far away
+/// the timeline's own line ends, and how far the new one does, then the yaw keys (tick, yaw). Returns how many keys; 0
+/// when a teleport is in the way, or the own line is as near.
+#[no_mangle]
+pub extern "C" fn rejoin(path: u32, k: usize, from: usize, to: usize, back_to: u32, tries: usize) -> usize {
+    page(|p| {
+        p.out.clear();
+        let (Some(world), path) = (&p.world, &p.paths[&path]) else { return 0 };
+        let Some(Stretch { start, end, line }) = p.stretch(world, path, k, from, to) else { return 0 };
+        let goal = p.paths[&back_to].player(world, to);
+        let knots = yaw_back(world, &path.set, &start, &line, &goal, KEYS_APART, tries, 1);
+        let new = play_yaw(world, &path.set, &start, &line, &knots, KEYS_APART);
+        if apart(&new, &goal) >= apart(&end, &goal) {
+            return 0;
         }
-        p.out.len() / 2 - 2
+        let away = |player: &Player| length(add(player.pos, goal.pos, -1.0));
+        p.out.extend([away(&end), away(&new)]);
+        p.give_keys(from, line.len(), &knots)
     })
 }

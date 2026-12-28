@@ -37,7 +37,7 @@
   let nextPath = 1;
   function pathId(r) {
     if (PATHS.has(r)) return PATHS.get(r);
-    for (const [old, id] of PATHS) if (old !== S.pv && old !== S.run) { C.drop_path(id); PATHS.delete(old); }
+    for (const [old, id] of PATHS) if (old !== S.pv && old !== S.run && old !== S.line) { C.drop_path(id); PATHS.delete(old); }
     const cols = [r.x, r.y, r.z, r.vx, r.vy, r.vz, r.base_vx, r.base_vy, r.base_vz, r.yaw, r.fwd, r.side, r.buttons, r.on_ground, r.ducked];
     const set = settings(r), n = r.x.length, w = cols.length, out = view(C.buffer(set.length + n * w), set.length + n * w);
     out.set(set);
@@ -71,7 +71,7 @@
 
   // ---------------------------------------------------------------- the inputs and where to start
   // this timeline's inputs, a row a tick, as the baker makes them: yaw (unwrapped), forward, side, buttons, then an
-  // auto-strafe range's offset, heading, swing and how close to perfect it turns (NaN: none)
+  // auto-strafe range's offset, heading and swing (NaN: none)
   const IN_ROW = 7;
   function inputsNow() {
     const n = S.norm.length, rows = new Float64Array(n * IN_ROW);
@@ -168,14 +168,33 @@
   // Problem::best_yaw). { points: [[tick, yaw]], before, after: { speed, ticks } }, or { error } saying why not.
   const TRIES = 6000;  // under two seconds for a long ramp (docs/research/steering-benchmark.md)
   function improve(from, to) {
-    update(false); J.key = null;  // the module holds the inputs as they are now; what was predicted is worked out again
-    if (!W.ready || !J.best || J.best.k < 1) return { error: "it needs the map and a preview or run of this timeline first" };
-    if (from < 1 || to - from < 20) return { error: "select at least 20 ticks, after the first one" };
+    const error = cantSolve(from, to);
+    if (error) return { error };
     const n = C.improve(J.best.id, J.best.k, from, to, TRIES);
     if (!n) return { error: "found nothing faster that ends in the same place" };
-    const o = view(C.out(), 4 + 2 * n), points = [];
-    for (let i = 4; i < o.length; i += 2) points.push([o[i], Math.round(o[i + 1] * 1e4) / 1e4]);
-    return { points, before: { speed: o[0], ticks: o[1] }, after: { speed: o[2], ticks: o[3] } };
+    const o = view(C.out(), 4);
+    return { points: keysFound(4, n), before: { speed: o[0], ticks: o[1] }, after: { speed: o[2], ticks: o[3] } };
+  }
+  // A yaw for ticks from..to - 1, their keys as they are, that ends where run r was on that tick, going the same way as
+  // fast (rust/movement's yaw_back). { points: [[tick, yaw]], before, after: how far from it they end }, or { error }.
+  const BACK_TRIES = 2000, NEAR = 16;  // docs/research/back-to-your-line.md; units that still count as back
+  function rejoin(from, to, r) {
+    const error = cantSolve(from, to);
+    if (error) return { error };
+    if (to > r.x.length) return { error: `your line ends at tick ${r.x.length - 1}: select ticks before that` };
+    const n = C.rejoin(J.best.id, J.best.k, from, to, pathId(r), BACK_TRIES), [before, after] = n ? view(C.out(), 2) : [];
+    if (!n) return { error: "these ticks already end as near your line as they can" };
+    if (after > NEAR) return { error: `can't get back to your line in these ticks (${Math.round(after)} u off): select more, or undo the edit` };
+    return { points: keysFound(2, n), before, after };
+  }
+  function cantSolve(from, to) {
+    update(false); J.key = null;  // the module holds the inputs as they are now; what was predicted is worked out again
+    if (!W.ready || !J.best || J.best.k < 1) return "it needs the map and a preview or run of this timeline first";
+    return from < 1 || to - from < 20 ? "select at least 20 ticks, after the first one" : null;
+  }
+  function keysFound(at, n) {
+    const o = view(C.out(), at + 2 * n);
+    return Array.from({ length: n }, (_, i) => [o[at + 2 * i], Math.round(o[at + 2 * i + 1] * 1e4) / 1e4]);
   }
 
   // For checking the movement against the game (from the console): replay a run's own inputs from tick k (1 or later)
@@ -222,7 +241,7 @@
   }
 
   window.Predict = {
-    update, losses, improve,
+    update, losses, improve, rejoin,
     result: () => R,
     // what to say about it: loading, why there's none, or where it starts
     status: () => W.loading ? "loading the map's brushes…" : W.error ? `no prediction: ${W.error}` : !R ? "" :

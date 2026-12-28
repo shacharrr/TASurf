@@ -130,6 +130,12 @@ there. It keeps your keys and ends in the same place going the same way, and say
 ordinary yaw keyframes you can change, and Ctrl+Z takes it back. It needs a preview or run of the timeline first. What it
 gains, measured: [docs/research/steering-benchmark.md](docs/research/steering-benchmark.md).
 
+**Back to my line** (beside it): yaw keyframes are absolute angles, so an edit early on spoils the ramps after it. Select
+about 100 ticks after your edit, and TASurf aims them so the last one ends where your line was before your edits, going the
+same way as fast. What comes after then plays as it did, for as long as nothing else throws it off. If there's no way back
+in those ticks it changes nothing and says so. Your edits are the ones since you opened the timeline, ran it or took a
+Faster yaw. What it saves, measured: [docs/research/back-to-your-line.md](docs/research/back-to-your-line.md).
+
 Recording also saves its start as `starts/<name>.json`, so you can write a
 timeline from the same spot. Recordings stop automatically after
 `tas_record_max_seconds` (default 600).

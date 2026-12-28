@@ -12,7 +12,7 @@ const RUN_ERROR = 0.25;      // units, over a whole run played from its first ti
 
 async function simulator(fixture, timeline) {
   const clip = Buffer.from(fixture.clip, "base64");
-  const page = { S: { norm: timeline || { map: fixture.map, length: 1, yaw: [0], keys: [], move_speed: 400 }, doc: null, ver: 0, pv: timeline ? fixture : null, run: null },
+  const page = { S: { norm: timeline || { map: fixture.map, length: 1, yaw: [0], keys: [], move_speed: 400 }, doc: null, ver: 0, pv: null, run: timeline ? fixture : null },
     valueAt: (yaw, t) => yaw[t], render() {}, performance, TextDecoder, setTimeout, clearTimeout, requestAnimationFrame: () => 0, cancelAnimationFrame() {},
     WebAssembly, fetch: async url => ({ ok: true, arrayBuffer: async () => new Uint8Array(url === "/movement.wasm" ? MOVEMENT : clip).buffer }) };
   page.window = page;
@@ -48,13 +48,46 @@ for (const [name, what, wrong] of [
   });
 }
 
-test("a faster yaw over a ramp ends where the run did, sooner", async () => {
-  const run = load("beginner_full_run"), n = run.x.length, names = { moveleft: 512, moveright: 1024, duck: 4, jump: 2, forward: 8, back: 16 };
+// the timeline that plays a run
+function timelineOf(run) {
+  const names = { moveleft: 512, moveright: 1024, duck: 4, jump: 2, forward: 8, back: 16 };
   const keys = Object.entries(names).flatMap(([key, bit]) => run.buttons.flatMap((b, t) => b & bit ? [{ key, from: t, to: t + 1 }] : []));
-  const sim = await simulator(run, { map: run.map, length: n, yaw: run.yaw, keys, move_speed: 400 });
+  return { map: run.map, length: run.x.length, yaw: [...run.yaw], keys, move_speed: 400 };
+}
+
+test("a faster yaw over a ramp ends where the run did, sooner", async () => {
+  const run = load("beginner_full_run"), sim = await simulator(run, timelineOf(run));
   const r = sim.improve(1345, 1401);  // the ramp entry of rust/bench
   assert.equal(r.error, undefined);
   assert.ok(r.after.speed > r.before.speed + 10 && r.after.ticks < r.before.ticks, JSON.stringify([r.before, r.after]));
   assert.deepEqual([r.points[0][0], r.points.at(-1)[0]], [1345, 1400]);
   assert.ok(sim.improve(0, 100).error && sim.improve(100, 105).error);
+});
+
+// Yaw keys are absolute angles, so a change early on spoils the ticks after it, which nobody touched: the root of
+// "yaw changes feel unpredictable" (docs/research/back-to-your-line.md)
+test("after a small yaw edit, a stretch brings the rest of the run back to its line", async () => {
+  const run = load("beginner_full_run"), timeline = timelineOf(run), edit = 2360;
+  for (let t = edit - 19; t < edit + 20; t++) {  // a key dragged 3 degrees
+    const u = 1 - Math.abs(t - edit) / 20;
+    timeline.yaw[t] += 3 * u * u * (3 - 2 * u);
+  }
+  const straysAfter = async () => {  // the first tick more than 64 u from the run
+    const sim = await simulator(run, timeline);
+    sim.update();
+    while (!sim.result().done) await new Promise(r => setTimeout(r, 5));
+    const p = sim.result(), i = p.x.findIndex((x, i) => Math.hypot(x - run.x[p.from + i], p.y[i] - run.y[p.from + i], p.z[i] - run.z[p.from + i]) > 64);
+    return i < 0 ? run.x.length : p.from + i;
+  };
+  const spoiled = await straysAfter();
+  assert.ok(spoiled < edit + 200, `left as it is, it strays at tick ${spoiled}`);
+  const from = edit + 20, to = from + 100, r = (await simulator(run, timeline)).rejoin(from, to, run);
+  assert.equal(r.error, undefined);
+  assert.ok(r.after < 1 && r.after < r.before, JSON.stringify(r));
+  r.points.forEach(([t, yaw], i) => {  // as the editor writes them: straight in between
+    const [next, there] = r.points[i + 1] || [t + 1, yaw];
+    for (let k = t; k < next; k++) timeline.yaw[k] = yaw + (there - yaw) * (k - t) / (next - t);
+  });
+  const back = await straysAfter();
+  assert.ok(back > edit + 1500, `with those ticks aimed again, it strays at tick ${back}`);
 });
