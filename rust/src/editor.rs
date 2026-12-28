@@ -1342,7 +1342,7 @@ fn glob_stems(dir: &Path, ext: &str) -> Vec<String> {
     glob_files(dir, ext).iter().map(|p| stem(p)).collect()
 }
 
-/// A start file: its JSON and the parsed start .
+/// A start file: its JSON and the parsed start.
 fn read_start(path: &Path) -> Result<(Value, StartState), String> {
     let text = std::fs::read_to_string(path).map_err(|e| crate::io_error(&e, path))?;
     let obj = py::loads(&text)?;

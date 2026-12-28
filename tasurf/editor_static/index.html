@@ -3974,7 +3974,8 @@ async function fasterYaw() {
 }
 // Back to my line: after an edit, the selected ticks end where the line was before it again (docs/research/back-to-your-line.md)
 async function backToLine() {
-  const line = S.line || S.run;
+  const same = S.run && S.norm && S.run.x.length === S.norm.length;  // else its ticks aren't these
+  const line = S.line || (same ? S.run : null);
   if (S.norm && !line) { status("it needs the path from before your edit: a preview or a run", "warn"); return; }
   const range = solveRange("the ticks after your edit"); if (!range) return;
   const [from, to] = range, r = await solveYaw("looking for a way back to your line…", () => Predict.rejoin(from, to, line)); if (!r) return;
