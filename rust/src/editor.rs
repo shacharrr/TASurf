@@ -42,6 +42,7 @@ const SWING_PLUGIN: [i64; 2] = [0, 13]; // the first that plays a straight range
 const THUMB_POINTS: usize = 240; // at most, along a timeline's path on the start screen (Editor::thumb)
 const VIEW_YAW_PLUGIN: [i64; 2] = [0, 15]; // the first that shows @view_yaw lines (older ones refuse the file, so they get none)
 const RENDER_PLUGIN: [i64; 2] = [0, 10]; // the first that renders (render.sp)
+const RENDER_PATH_PLUGIN: [i64; 2] = [0, 18]; // the first that draws the path in a render
 const INDEX_FALLBACK: &str = include_str!("../../tasurf/editor_static/index.html");
 const VIEW3D_FALLBACK: &str = include_str!("../../tasurf/editor_static/view3d.js"); // 3D view
 const MOVES_FALLBACK: &str = include_str!("../../tasurf/editor_static/moves.js"); // a run cut into moves
@@ -51,6 +52,7 @@ const MENUBAR_FALLBACK: &str = include_str!("../../tasurf/editor_static/menubar.
 const PREDICT_FALLBACK: &str = include_str!("../../tasurf/editor_static/predict.js"); // the instant prediction
 const STAGES_FALLBACK: &str = include_str!("../../tasurf/editor_static/stages.js"); // which stage a run is in
 const OVERLAY_FALLBACK: &str = include_str!("../../tasurf/editor_static/overlay.js"); // the exported videos' overlays
+const EXPORTVIEW_FALLBACK: &str = include_str!("../../tasurf/editor_static/exportview.js"); // placing them, and their events
 const MOVEMENT_FALLBACK: &[u8] = include_bytes!("../../tasurf/editor_static/movement.wasm"); // what it computes with
 
 /// An API failure answered with 400 and {"error": ...}.
@@ -878,6 +880,13 @@ impl Editor {
                 version
             ))));
         }
+        if have.len() == 2 && have < RENDER_PATH_PLUGIN.to_vec() && action.contains("\npath ") {
+            return Ok(error_value(Some(&format!(
+                "the game's TASurf plugin is {}, which can't draw the path in a video (0.18 can): close the game and start it again \
+                 from the start screen, which installs the new one, or turn Path off",
+                version
+            ))));
+        }
         let saved = self.save(name, doc);
         if !saved["error"].is_null() {
             return Ok(saved);
@@ -1678,7 +1687,7 @@ fn handle(ed: &Editor, mut stream: TcpStream) -> std::io::Result<()> {
         None => return Ok(()),
     };
     let result = match req.method.as_str() {
-        "GET" if ["/view3d.js", "/predict.js", "/moves.js", "/panel.js", "/start.js", "/menubar.js", "/stages.js", "/overlay.js", "/movement.wasm"].contains(&req.path.as_str()) => {
+        "GET" if ["/view3d.js", "/predict.js", "/moves.js", "/panel.js", "/start.js", "/menubar.js", "/stages.js", "/overlay.js", "/exportview.js", "/movement.wasm"].contains(&req.path.as_str()) => {
             let (fallback, kind) = match req.path.as_str() {
                 "/view3d.js" => (VIEW3D_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 "/moves.js" => (MOVES_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
@@ -1687,6 +1696,7 @@ fn handle(ed: &Editor, mut stream: TcpStream) -> std::io::Result<()> {
                 "/menubar.js" => (MENUBAR_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 "/stages.js" => (STAGES_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 "/overlay.js" => (OVERLAY_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
+                "/exportview.js" => (EXPORTVIEW_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 "/predict.js" => (PREDICT_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 _ => (MOVEMENT_FALLBACK, "application/wasm"),
             };

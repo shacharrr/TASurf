@@ -1487,10 +1487,28 @@
     }
     return { eye: pos, yaw, pitch };
   }
+  // The path still ahead at tick t, as the plugin draws it in a video (render.sp): 10 seconds of it, up to a teleport.
+  function drawAhead(t, w, h) {
+    const r = boxRun(); if (!r || !r.x) return;
+    const dt = r.tick_interval || 0.015, from = Math.max(0, Math.floor(t)), n = Math.min(r.x.length - 1, from + Math.round(10 / dt)), gl = V.gl;
+    const v = new Float32Array(Math.max(0, n - from) * 4 * LF); let i = 0;
+    for (let k = from; k < n; k++) {
+      const a = [r.x[k], r.y[k], r.z[k] + 2], b = [r.x[k + 1], r.y[k + 1], r.z[k + 1] + 2];
+      if (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) > 131) break;
+      putSeg(v, i++, a, b, [1, 154 / 255, 42 / 255, 1], 3 * h / 1080, -1);
+    }
+    if (!i) return;
+    V.ahead = V.ahead || lineSlot();
+    fillSlot(V.ahead, v.subarray(0, i * 4 * LF), gl.DYNAMIC_DRAW);
+    gl.useProgram(V.lineProg); gl.uniformMatrix4fv(V.lineU.u_mvp, false, V.mvp); gl.uniform2f(V.lineU.u_half, w / 2, h / 2);
+    gl.uniform1f(V.lineU.u_dpr, 1); gl.uniform1f(V.lineU.u_tick, 0); gl.uniform1f(V.lineU.u_alpha, 1);
+    gl.enable(gl.DEPTH_TEST);
+    gl.bindVertexArray(V.ahead.vao); gl.drawElements(gl.TRIANGLES, V.ahead.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
+  }
   // One frame of it, w×h pixels, onto the 2D canvas out: the map as the game draws it (textured), none of the
-  // editor's paths and marks (a render shows none, nor the HUD). { ok: drawn, wait: what's still loading (call again
+  // editor's paths and marks (a render shows none, nor the HUD), but the path ahead if it's in the video. { ok: drawn, wait: what's still loading (call again
   // in a moment), why: why it can't be drawn }.
-  function snapshot(out, t, w, h) {
+  function snapshot(out, t, w, h, ahead) {
     init();
     if (!V.gl) return { ok: false, wait: "", why: V.error || "the preview needs WebGL2" };
     const want = S.norm && S.norm.map;
@@ -1515,6 +1533,7 @@
       gl.bindVertexArray(V.map.vao); gl.drawElements(gl.TRIANGLES, V.map.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
     }
     gl.disable(gl.CULL_FACE);
+    if (ahead) drawAhead(t, w, h);
     out.getContext("2d").drawImage(cv, 0, 0, out.width, out.height);
     V.mvp = keep;  // the viewer's, for picking things with the mouse
     if (V.on && VIS.open) requestDraw();  // the viewer's own view again

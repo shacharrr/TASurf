@@ -3,8 +3,8 @@
 // A map doesn't say it outright, so this reads what its author left in it (/api/mapmarks, rust/src/bspmap.rs), best first:
 //   1. timer zones: triggers named like s2_startzone, stage3_start, zone_b1_start, map_startzone;
 //   2. the names of the places teleports go to: stage04, s3_reset, to_b2, failman5. A family of names with one word and
-//      different numbers counts as stages when they are where failing sends you (several teleports each);
-// Neither: the map counts as one long stage (linear). Guessing stages from teleports alone was wrong more often than right.
+//      different numbers counts as stages when they are where failing sends you (several teleports each).
+// With neither, the map counts as one long stage (linear). Guessing stages from teleports alone was wrong more often than right.
 // Bonuses are told by their names. A teleport to anywhere else is inside the stage it's in, and one back to the start of
 // the stage is another try. What you correct (fixes) wins over all of it and is kept for the map.
 "use strict";
@@ -103,14 +103,16 @@ const Stages = (() => {
 
   /**
    * A run's stages in order: [{ label, kind, from, to, id, tries: [tick], jumps: [{ tick, id }] }], to is exclusive.
-   * id is what a fix is kept under; tries are teleports back to the stage's start, jumps other teleports inside it.
-   * fixes: { id: { as: "stage" | "bonus" | "same", name } }, and places you marked yourself: { id: { as, name, at: [x, y, z] } }.
+   * id is what a fix is kept under; tries are teleports back to the stage's start, jumps everything else inside it that
+   * could have been a change (other teleports, and what a fix says isn't one).
+   * fixes: { id: { as: "stage" | "bonus" | "same", name } }, and what you marked yourself: a place, { id: { as, name,
+   * at: [x, y, z] } }, or a tick of this run, { id: { as, name, tick } }.
    */
   function split(run, info, fixes = {}) {
     const n = run && run.x ? run.x.length : 0;
     if (!n) return [];
     const at = i => [run.x[i], run.y[i], run.z[i]];
-    const put = Object.entries(fixes).filter(([, f]) => f.at && f.as !== "same");
+    const put = Object.entries(fixes).filter(([, f]) => (f.at || f.tick != null) && f.as !== "same");
     const label = (m, id) => (fixes[id] && fixes[id].name) || m.label;
     const as = (id, m) => {  // what your fix makes of a mark (or of a plain teleport)
       const f = fixes[id];
@@ -124,9 +126,12 @@ const Stages = (() => {
     let first = z0 && z0.mark, near = 1024;
     if (!first) for (const q of info.places) if (q.mark) { const e = Math.hypot(q.at[0] - p0[0], q.at[1] - p0[1], q.at[2] - p0[2]); if (e < near) { near = e; first = q.mark; } }
     if (!first || (first.kind === "map" && info.staged)) first = info.staged ? mark("stage", 1) : mark("map");
+    if (first.kind === "map" && put.some(([, f]) => f.as === "stage")) first = mark("stage", 1);  // yours: what's before the first is stage 1
+    first = as("start", first) || first;
     const out = [{ kind: first.kind, key: first.key, n: first.n, from: 0, id: "start", mark: first, tries: [], jumps: [] }];
     let was = z0 || null;
-    const used = new Set();
+    const used = new Set(), off = (q, i) => Math.hypot(q[0] - run.x[i], q[1] - run.y[i], q[2] - run.z[i]);
+    const reached = (q, i) => { const d = off(q, i); return d < 96 && !(i + 1 < n && off(q, i + 1) < d); };  // as near as it gets
     for (let i = 1; i < n; i++) {
       const a = at(i - 1), p = at(i), tele = Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]) > FAR, cur = out[out.length - 1];
       let m = null, id = null;
@@ -140,12 +145,13 @@ const Stages = (() => {
       was = z || null;
       if (!m && !tele && info.by === "names" && cur.kind === "stage" && cur.n != null)  // the next stage, reached without a teleport
         for (const q of info.places) if (q.mark && q.mark.kind === "stage" && q.mark.n === cur.n + 1 && Math.hypot(q.at[0] - p[0], q.at[1] - p[1], q.at[2] - p[2]) < 256) { m = q.mark; id = "d:" + q.name.toLowerCase(); break; }
-      for (const [k, f] of put) if (!used.has(k) && Math.hypot(f.at[0] - p[0], f.at[1] - p[1], f.at[2] - p[2]) < 96) { used.add(k); id = k; m = { ...mark(f.as, null, k), label: "" }; }
+      for (const [k, f] of put) if (!used.has(k) && (f.tick != null ? f.tick === i : reached(f.at, i))) { used.add(k); id = k; m = { ...mark(f.as, null, k), label: "" }; }
       if (!id) continue;
       if (m && m.kind === "map" && info.staged) m = mark("stage", 1);
-      m = as(id, m);
+      const found = m; m = as(id, m);
       if (m && m.key !== cur.key) out.push({ kind: m.kind, key: m.key, n: m.n, from: i, id, mark: m, tries: [], jumps: [] });
-      else if (tele) (m ? cur.tries : cur.jumps).push(m ? i : { tick: i, id });
+      else if (m && tele) cur.tries.push(i);
+      else if (tele || (found && !m)) cur.jumps.push({ tick: i, id });
     }
     // labels: the map's number, else counted in the order they come
     let stage = 0, bonus = 0;

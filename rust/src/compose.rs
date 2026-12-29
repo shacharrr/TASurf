@@ -134,18 +134,43 @@ pub fn start(ffmpeg: &Path, id: &str, s: &Map<String, Value>, movie: &Path, m: M
     Ok(())
 }
 
-/// The page's next frame.
-pub fn frame(id: &str, rgba: &[u8]) -> Result<(), String> {
+/// A frame as overlay.js packs it: words of 32 bits (little endian), n and the pixel n repeat, or n with its top bit set
+/// and n pixels as they are. None if it isn't `size` bytes of pixels.
+fn unpack(packed: &[u8], size: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(size);
+    let mut at = 0;
+    while at < packed.len() {
+        let n = u32::from_le_bytes(packed.get(at..at + 4)?.try_into().ok()?);
+        let bytes = (n & 0x7fff_ffff) as usize * 4;
+        at += 4;
+        if bytes > size - out.len() {
+            return None;
+        }
+        if n >> 31 == 1 {
+            out.extend_from_slice(packed.get(at..at + bytes)?);
+            at += bytes;
+        } else {
+            let pixel = packed.get(at..at + 4)?;
+            at += 4;
+            for _ in 0..bytes / 4 {
+                out.extend_from_slice(pixel);
+            }
+        }
+    }
+    (out.len() == size).then_some(out)
+}
+
+/// The page's next frame, packed.
+pub fn frame(id: &str, packed: &[u8]) -> Result<(), String> {
+    let size = with(|w| w.as_ref().filter(|w| w.id == id).map(|w| w.size)).ok_or("no video is waiting for overlays")?;
+    let rgba = unpack(packed, size).ok_or("a frame that isn't the video's size")?;
     // the pipe is taken out while it's written to, so a stuck FFmpeg can still be stopped by wait()
     let mut pipe = with(|w| {
         let w = w.as_mut().filter(|w| w.id == id).ok_or("no video is waiting for overlays")?;
-        if rgba.len() != w.size {
-            return Err(format!("a frame of {} bytes, not {}", rgba.len(), w.size));
-        }
         w.last = Instant::now();
         w.stdin.take().ok_or_else(|| "FFmpeg isn't taking frames".to_string())
     })?;
-    let written = pipe.write_all(rgba);
+    let written = pipe.write_all(&rgba);
     with(|w| {
         if let Some(w) = w.as_mut().filter(|w| w.id == id) {
             w.last = Instant::now();
@@ -228,6 +253,17 @@ mod tests {
         assert_eq!(read_probe("a.mp4: Invalid data found"), None);
     }
 
+    #[test]
+    fn unpacks_what_the_page_packs() {
+        // tests/overlay.test.js packs the same pixels into the same bytes
+        let packed = [4, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0x80, 1, 2, 3, 4, 5, 6, 7, 8, 3, 0, 0, 0, 9, 9, 9, 9];
+        let pixels: Vec<u8> = [[0; 4], [0; 4], [0; 4], [0; 4], [1, 2, 3, 4], [5, 6, 7, 8], [9; 4], [9; 4], [9; 4]].concat();
+        assert_eq!(unpack(&packed, 36).unwrap(), pixels);
+        for (p, n) in [(&packed[..], 32), (&packed[..], 40), (&packed[..18], 36), (&packed[..10], 16), (&[255u8; 8][..], 36)] {
+            assert!(unpack(p, n).is_none());
+        }
+    }
+
     /// A real FFmpeg, where there is one: overlays cover the picture where they're drawn and nowhere else; a page that
     /// gives up leaves no file.
     #[test]
@@ -244,8 +280,8 @@ mod tests {
         s.insert("fps".into(), json!(30));
         start(&ff, "a", &s, &movie, m, &dest).unwrap();
         // the left half red, the right half clear
-        let rgba: Vec<u8> = (0..64 * 48).flat_map(|i| if i % 64 < 32 { [255, 0, 0, 255] } else { [0, 0, 0, 0] }).collect();
-        assert!(frame("b", &rgba).is_err() && frame("a", &rgba[4..]).is_err());
+        let rgba: Vec<u8> = (0..96).flat_map(|i| [32, 0, 0, 0].into_iter().chain(if i % 2 == 0 { [255, 0, 0, 255] } else { [0, 0, 0, 0] })).collect();
+        assert!(frame("b", &rgba).is_err() && frame("a", &rgba[8..]).is_err());
         for _ in 0..15 {
             frame("a", &rgba).unwrap();
         }
