@@ -171,3 +171,28 @@ fn the_replay_bots_patches_are_found_again() {
         assert_eq!(signature.split(' ').nth(offset), Some("2A"), "{name}");
     }
 }
+
+/// The gamedata file the plugin writes is one SourceMod reads: each line holds one name, one brace or one "key" "value"
+/// pair. (With a brace after a pair on the same line, SourceMod refused the file and the plugin didn't load.)
+#[test]
+fn the_plugins_gamedata_has_one_thing_per_line() {
+    let source = plugin("tasurf/botmove.sp");
+    let lines: Vec<&str> = source.lines().filter_map(|l| l.trim().strip_prefix("f.WriteLine(\"")).collect();
+    assert!(lines.len() > 20);
+    for line in lines {
+        let mut text = String::new(); // the string as written, up to its closing quote
+        let mut chars = line.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => text.extend(chars.next()),
+                '"' => break,
+                _ => text.push(c),
+            }
+        }
+        let names = text.matches('"').count() / 2;
+        assert!(
+            text.starts_with("//") || text == "{" || text == "}" || (!text.contains(['{', '}']) && (names == 1 || names == 2)),
+            "{text}"
+        );
+    }
+}

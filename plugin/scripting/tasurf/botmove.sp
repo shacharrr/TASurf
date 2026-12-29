@@ -32,7 +32,7 @@ void BotMove_Init()
 	g_BotMove[1].bot = 0x01;
 	g_BotMove[1].player = 0x00;
 
-	g_BotMovesAsPlayer = BotMove_WriteGameData() && BotMove_Find();
+	g_BotMovesAsPlayer = BotMove_WriteGameData() && BotMove_TryFind();
 	if (!g_BotMovesAsPlayer)
 	{
 		LogError("The replay bot can't be made to move like a player on this build of CS:S: its jumps differ from yours.");
@@ -57,6 +57,15 @@ void BotMove_Restore()
 	g_BotMovesAsPlayer = false;
 }
 
+// BotMove_Find, where a gamedata file SourceMod refuses is an error in its log and "not found", not a plugin that
+// doesn't load: an error inside a call started like this ends only that call.
+bool BotMove_TryFind()
+{
+	bool found;
+	Call_StartFunction(null, BotMove_Find);
+	return Call_Finish(found) == SP_ERROR_NONE && found;
+}
+
 // Both places, or neither: true when each holds a byte this file knows.
 bool BotMove_Find()
 {
@@ -79,6 +88,7 @@ bool BotMove_Find()
 }
 
 // SourceMod finds code by signatures in a gamedata file. The plugin writes its own, so it stays a single file to install.
+// SourceMod reads one name, one brace or one "key" "value" pair per line, and refuses the file otherwise.
 bool BotMove_WriteGameData()
 {
 	char path[PLATFORM_MAX_PATH];
@@ -89,20 +99,29 @@ bool BotMove_WriteGameData()
 		return false;
 	}
 	f.WriteLine("// Written by TASurf (botmove.sp) every time it loads.");
-	f.WriteLine("\"Games\" { \"cstrike\" {");
-	f.WriteLine("\"Addresses\" {");
+	f.WriteLine("\"Games\"");
+	f.WriteLine("{");
+	f.WriteLine("\"cstrike\"");
+	f.WriteLine("{");
+	f.WriteLine("\"Addresses\"");
+	f.WriteLine("{");
 	for (int i = 0; i < sizeof(g_BotMove); i++)
 	{
-		f.WriteLine("\"%s\" { \"signature\" \"%s\" }", g_BotMove[i].name, g_BotMove[i].name);
+		f.WriteLine("\"%s\"", g_BotMove[i].name);
+		f.WriteLine("{");
+		f.WriteLine("\"signature\" \"%s\"", g_BotMove[i].name);
+		f.WriteLine("}");
 	}
 	f.WriteLine("}");
-	f.WriteLine("\"Signatures\" {");
+	f.WriteLine("\"Signatures\"");
+	f.WriteLine("{");
 	// mov rax,[rcx]; call [rax+IsBot]; test al,al; je +26; mov rax,[rsi]; mov rdi,rbp; test byte [rax+24h],IN_DUCK; jne +1A
 	BotMove_WriteSignature(f, g_BotMove[0].name, "48 8B 01 FF 90 2A 2A 2A 2A 84 C0 2A 26 48 8B 06 48 8B FD F6 40 24 04 75 1A");
 	// test al,al; jne +4; xor cl,cl; jmp +2; mov cl,1; test bl,bl; je +15; test cl,cl; mov eax,MASK_PLAYERSOLID_BRUSHONLY
 	BotMove_WriteSignature(f, g_BotMove[1].name, "84 C0 75 04 32 C9 EB 02 B1 2A 84 DB 74 15 84 C9 B8 0B 40 01 00");
 	f.WriteLine("}");
-	f.WriteLine("} }");
+	f.WriteLine("}");
+	f.WriteLine("}");
 	delete f;
 	return true;
 }
@@ -116,5 +135,9 @@ void BotMove_WriteSignature(File f, const char[] name, const char[] bytes)
 	{
 		n += FormatEx(escaped[n], sizeof(escaped) - n, "\\x%c%c", bytes[i], bytes[i + 1]);
 	}
-	f.WriteLine("\"%s\" { \"library\" \"server\" \"windows64\" \"%s\" }", name, escaped);
+	f.WriteLine("\"%s\"", name);
+	f.WriteLine("{");
+	f.WriteLine("\"library\" \"server\"");
+	f.WriteLine("\"windows64\" \"%s\"", escaped);
+	f.WriteLine("}");
 }
