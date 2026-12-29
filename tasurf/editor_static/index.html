@@ -743,6 +743,8 @@
           <label class="chk" title="The stage's name, fading out, as you get into it"><input id="r_ov_stage" type="checkbox">Stage text</label>
         </div></div>
         <div class="prow" id="ovplaces" hidden><span class="pl"></span><span class="note">Drag to place</span><span class="push"></span><button type="button" id="ovreset" title="Every overlay back to its own corner and size">Reset places</button></div>
+        <div class="prow"><span class="pl">Camera</span><select id="x_cam" title="What the replay looks along; the run is the same. Saved with the timeline, also in Settings">
+          <option value="strafe">Smooth auto-strafe</option><option value="all">Smooth the whole run</option><option value="off">As played</option></select></div>
         <div class="prow"><span class="pl">Add</span><label class="chk" title="Blends many frames into each one, as a camera does"><input id="r_motion_blur" type="checkbox">Motion blur</label></div>
         <div class="prow"><span class="pl"></span><label class="chk" title="Record the game's sound too"><input id="r_audio" type="checkbox">Sound</label></div>
         <div class="prow"><span class="pl">Name</span><span class="field wide"><input id="x_name" type="text" spellcheck="false" maxlength="68"
@@ -912,6 +914,8 @@
           it; DNxHR (mov or mkv) makes large files that video editors handle best</span>
         <span class="k">Quality</span><span>H.264's CRF: lower is better and larger, 0 is lossless. Encoding: slower presets make slightly
           smaller files and take much longer</span>
+        <span class="k">Camera</span><span>Smooth auto-strafe evens out only the ticks auto-strafe plays: recorded runs and turns with one key stay as they were
+          played. Smooth the whole run does all of it. It needs the game's preview of your latest edits; Render video plays it first if it's missing</span>
         <span class="k">Motion blur</span><span>blends many rendered frames into each video frame, as a camera does: samples are per video
           frame (60 at 60 fps is 3600 frames a second of video), exposure is how much of each frame's time they cover</span>
         <span class="k">Overlays</span><span>Path is drawn in the game. The others, except Speed, are put on the recorded video afterwards, which
@@ -3830,9 +3834,14 @@ async function exportRefresh() {
 // What a video needs and isn't there, with a button that installs it: SVR, and FFmpeg for the overlays drawn on the video.
 function renderNeeds() {
   const st = RENDER.st, svr = Start.svrNeed(st.svr), ff = !st.ffmpeg && Overlay.NAMES.some(n => $("r_ov_" + n).checked);
-  $("x_need").innerHTML = (svr ? `<div><span>${esc(svr.short)}</span><button type="button" data-need="svr">${svr.button}</button></div>` : "") +
+  const raw = S.norm && cameraMode() === "strafe" && !cameraRanges().length;
+  if (S.norm) $("x_cam").value = cameraMode();
+  $("x_cam").disabled = !S.norm;
+  $("x_need").innerHTML = (raw ? `<div><span>The camera won't be smoothed: this timeline has no auto-strafe</span><button type="button" data-need="cam">Smooth the whole run</button></div>` : "") +
+    (svr ? `<div><span>${esc(svr.short)}</span><button type="button" data-need="svr">${svr.button}</button></div>` : "") +
     (ff ? `<div><span>The overlays need FFmpeg${RENDER.ffWait ? ". Finish in the terminal that opened" : ""}</span><button type="button" data-need="ffmpeg">Install FFmpeg</button></div>` : "");
 }
+$("x_cam").onchange = e => setCamera(e.target.value);
 async function renderLook() {  // is it there now?
   if (PAGE.cur !== "export") return;
   try { const st = await api("/api/render"); Object.assign(RENDER.st, { svr: st.svr, ffmpeg: st.ffmpeg }); } catch (e) { return; }
@@ -3841,6 +3850,7 @@ async function renderLook() {  // is it there now?
 }
 $("x_need").onclick = async e => {
   const what = e.target.dataset.need; if (!what) return;
+  if (what === "cam") { setCamera("all"); return; }
   if (what === "svr") { await Start.askSvr(RENDER.st.svr, false); renderLook(); return; }
   const r = await api("/api/ffmpeg/install", {}); if (r.error) { status(r.error, "bad"); return; }
   clearInterval(RENDER.ffWait); RENDER.ffWait = setInterval(renderLook, 3000); renderNeeds();
@@ -3873,14 +3883,34 @@ $("x_name").addEventListener("input", e => {  // a space becomes _, as the game 
   if (fixed !== el.value) { el.value = fixed; el.setSelectionRange(at, at); }
   videoNameShow();
 });
+// The game must have played these very inputs for the camera to be smoothed along them and for the path: plays them now if it
+// hasn't. Gives that run, or null.
+async function playedRun() {
+  const has = () => pvFresh() ? S.pv : S.run && S.run.hash && S.run.hash === S.hash && S.run.status === "complete" ? S.run : null;
+  if (has() || !S.game || !S.game.ok) return has();
+  $("rstate").className = "note"; $("rstate").textContent = "the game plays your latest edits first, sped up…";
+  requestPreview();
+  for (let i = 0; i < 200 && !has(); i++) {
+    await new Promise(k => setTimeout(k, 300));
+    if (i > 5 && !S.pvRequest && !pvSending && !S.request) break;  // it ended without a run (the status bar says why)
+  }
+  return has();
+}
 async function renderGo() {
+  if (RENDER.going) return;
+  RENDER.going = true;
+  try { await renderStart(); } finally { RENDER.going = false; }
+}
+async function renderStart() {
   await flush();
   const v = videoName();
   if (!v.ok) { $("rstate").className = "note bad"; $("rstate").textContent = "the video's name: letters, digits, - _ and . only"; return; }
   if (S.error) { $("rstate").className = "note bad"; $("rstate").textContent = "fix the timeline's error first"; return; }
   if (!await renderSave()) return;
-  const path = pvCurrent() ? S.pv.file : S.run && S.run.hash && S.run.hash === S.hash ? S.run.file : null;  // the game played these very inputs
-  if ($("r_ov_path").checked && !path) { $("rstate").className = "note bad"; $("rstate").textContent = "the path needs the game's preview of your latest edits: wait for it, or press Run once"; return; }
+  const camera = cameraRanges().length > 0, played = camera || $("r_ov_path").checked ? await playedRun() : null, path = played && played.file;
+  if (!played && S.game && S.game.ok && (camera || $("r_ov_path").checked)) {
+    $("rstate").className = "note bad"; $("rstate").textContent = `${$("r_ov_path").checked ? "the path" : "the smooth camera"} needs the game's preview of your latest edits, and it didn't finish: try again, or press Run once`; return;
+  }
   const snap = ExportView.snap();  // as they are now: what you change while it renders is for the next one
   const r = await api("/api/render", { name: S.name, doc: S.doc, video: v.typed, path });
   if (r.error) { $("rstate").className = "note bad"; $("rstate").textContent = r.error; return; }
@@ -4165,12 +4195,13 @@ $("set_reset").onclick = () => { SETTINGS.keys = {}; saveSettings(); renderKeys(
 $("set_autosave").onchange = e => { SETTINGS.autosave = e.target.checked; saveSettings(); };
 $("set_follow").onchange = e => { SETTINGS.followKeys = e.target.checked; saveSettings(); };
 // the timeline's camera: an edit like any other (undo), but only what replays show, so its hash and preview stay
-document.querySelectorAll("input[name=set_cam]").forEach(r => r.onchange = () => {
-  if (!S.norm || !r.checked) return;
-  pushUndo(); S.norm.camera_smoothing = r.value; changed();
-  status(r.value === "all" ? "camera: the whole run smoothed" : r.value === "off" ? "camera: the yaw played, a robotic look"
-    : "camera: auto-strafe smoothed", "good");
-});
+function setCamera(v) {
+  if (!S.norm || v === cameraMode()) return;
+  pushUndo(); S.norm.camera_smoothing = v; changed();
+  if (RENDER.ready) { renderNeeds(); pvDraw(); }
+  status(v === "all" ? "camera: the whole run smoothed" : v === "off" ? "camera: the yaw played, a robotic look" : "camera: auto-strafe smoothed", "good");
+}
+document.querySelectorAll("input[name=set_cam]").forEach(r => r.onchange = () => { if (r.checked) setCamera(r.value); });
 $("setbtn").onclick = openSettings;
 $("toexport").onclick = () => showPage("export");
 document.addEventListener("click", e => { if (e.target.tagName === "BUTTON") e.target.blur(); });

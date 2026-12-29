@@ -112,6 +112,15 @@ fn opt_s(v: Option<&str>) -> Value {
     v.map_or(Value::Null, s)
 }
 
+/// The ticks replays show smoothed, [start, end): the timeline's camera_smoothing.
+fn camera_ranges(tl: &Timeline) -> Vec<(i64, i64)> {
+    match tl.camera_smoothing.as_str() {
+        "all" => vec![(0, tl.length)],
+        "strafe" => tl.strafe.iter().map(|r| (r.start, r.end)).collect(),
+        _ => Vec::new(),
+    }
+}
+
 fn error_value(e: Option<&str>) -> Value {
     let mut m = Map::new();
     m.insert("error".into(), opt_s(e));
@@ -892,6 +901,11 @@ impl Editor {
             return Ok(saved);
         }
         let tl = self.parse(doc, name).map_err(tl_err)?;
+        // a video isn't made with a camera that should be smooth and isn't
+        if !camera_ranges(&tl).is_empty() && self.camera(&tl, &hash_of(&render_baked(&tl, &bake_inputs(&tl)))).is_none() {
+            return Ok(error_value(Some("the smooth camera needs the game's preview of these inputs: press P to preview, then render again \
+                                        (or pick Camera: As played)")));
+        }
         self.send_request(&tl, &tl.name, action)
     }
 
@@ -952,11 +966,7 @@ impl Editor {
     /// ranges, or on the whole run (the timeline's camera_smoothing). None when it's off (a robotic look), with nothing
     /// to smooth, or before the game has played these inputs (the replay looks along the yaw played, as it always did).
     fn camera(&self, tl: &Timeline, digest: &str) -> Option<BTreeMap<usize, f64>> {
-        let ranges: Vec<(i64, i64)> = match tl.camera_smoothing.as_str() {
-            "all" => vec![(0, tl.length)],
-            "strafe" => tl.strafe.iter().map(|r| (r.start, r.end)).collect(),
-            _ => Vec::new(),
-        };
+        let ranges = camera_ranges(tl);
         if ranges.is_empty() {
             return None;
         }

@@ -239,6 +239,23 @@ fn runs_bake_the_auto_strafe_camera() {
     assert_eq!(run(&strafing).view_yaw, None);
 }
 
+/// A video isn't recorded with a camera that should be smooth and isn't.
+#[test]
+fn a_render_needs_the_smooth_cameras_run() {
+    let s = Server::new();
+    let ed = Editor::new(s.root.0.join("timelines"), Config { cstrike_dir: Some(s.root.0.join("cstrike").display().to_string()), spcomp: None }, Some(s.root.0.join("out")));
+    s.beat(&format!("version 0.18.0\n{IDLE}"), 0);
+    let whole = with(&doc(), json!({"camera_smoothing": "all"}));
+    let hash = s.done("/api/state", json!({"name": "ed", "doc": whole}))["hash"].as_str().unwrap().to_string();
+    let render = |doc: &Value| ed.render("ed", doc, "render ed.mp4\ntail 0.5\nviewmodel 0").unwrap()["error"].clone();
+    assert!(render(&whole).as_str().unwrap().contains("the smooth camera needs"));
+    assert_eq!(render(&doc()), Value::Null, "nothing to smooth");
+    s.remove("requests/request.txt");
+    s.write("runs/ed.preview.csv", &run_csv(&simulate(50, |_| 90.0, nothing), &[("name", "ed"), ("baked_hash", &hash)]));
+    assert_eq!(render(&whole), Value::Null);
+    assert_eq!(read_baked(&s.read("baked/ed.tas")).unwrap().view_yaw.unwrap().len(), 50);
+}
+
 #[test]
 fn an_older_plugin_is_told_to_update() {
     let s = Server::new();
