@@ -6,6 +6,8 @@ pub mod bake;
 pub mod bspmap; // the 3D view
 pub mod buttons;
 pub mod camera; // auto-strafe's smoothed camera (@view_yaw)
+pub mod compose;
+pub mod svr; // the desktop app: the overlays on a rendered video
 pub mod config;
 pub mod editdoc;
 pub mod editor;

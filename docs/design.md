@@ -61,8 +61,8 @@ yaw of the run is known: when the editor sends a run, preview or render it
 looks for a complete run CSV of this timeline with the same `baked_hash`
 (the preview first, then the newest run) and bakes `rust/src/camera.rs`'s
 camera from its yaw column. That's a centred binomial average (weights
-C(48, 24 + k), σ ≈ 3.5 ticks) of the unwrapped yaw on the auto-strafe ranges (or
-the whole run, the timeline's `camera_smoothing`),
+C(48, 24 + k), σ ≈ 3.5 ticks) of the unwrapped yaw on the whole run (or only
+its auto-strafe ranges, the timeline's `camera_smoothing`),
 eased in and out over 16 ticks either side with a smoothstep, each stretch
 between jumps of more than 30° in a tick (teleports) on its own. The lines
 aren't hashed, so the file's hash, and which runs compare with it, are the

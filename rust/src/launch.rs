@@ -6,7 +6,8 @@
 //! window of the chosen size (the plugin runs tasurf_session.cfg on every map). The plugin is built and installed first when the copy in
 //! the game is older. Metamod:Source (and with it SourceMod and TASurf) is switched on for that session only, by
 //! its loader file in addons/ (`metamod_x64.vdf`, kept as `metamod_x64.vdf.tasurf-off` otherwise), and off again
-//! when the game closes, so a game started from Steam is stock. SVR adds `-insecure` (no VAC) to the games it
+//! when the game closes, so a game started from Steam is stock. Without SVR (missing, or too old for the game) it can
+//! start by itself, the same way but unable to record: for editing. SVR adds `-insecure` (no VAC) to the games it
 //! starts.
 //!
 //! Settings live in tasurf.local.json next to cstrike_dir: svr_dir, project_dir and launch {map, width, height,
@@ -24,6 +25,9 @@ use crate::config::{self, native, repo_root};
 const LOADERS: [&str; 2] = ["metamod_x64.vdf", "metamod.vdf"];
 const OFF: &str = ".tasurf-off";
 const PROFILE: &str = "tasurf.ini"; // our game profile in SVR's data/games
+/// What SVR starts every game with (its launcher_start.cpp), for a start without it. -insecure keeps VAC off, and with it
+/// the game off secure servers: the plugin must never be loaded without it.
+const SVR_ARGS: [&str; 7] = ["-steam", "-insecure", "+sv_lan", "1", "-console", "-novid", "-noip"];
 const SVR_RELEASES: &str = "https://github.com/crashfort/SourceDemoRender/releases";
 
 // ---------------------------------------------------------------- settings
@@ -487,7 +491,7 @@ fn check(id: &str, ok: bool, label: &str, detail: String) -> Value {
 
 /// FFmpeg's libraries SVR's encoder loads (svr.zip has them next to it; a part-extracted zip, or an antivirus,
 /// can leave one out, and then SVR fails in the game): the ones that aren't there.
-fn svr_missing_libraries(svr: &Path) -> Vec<String> {
+pub fn svr_missing_libraries(svr: &Path) -> Vec<String> {
     let names: Vec<String> = std::fs::read_dir(svr)
         .into_iter()
         .flatten()
@@ -499,6 +503,38 @@ fn svr_missing_libraries(svr: &Path) -> Vec<String> {
         .filter(|lib| !names.iter().any(|n| n.starts_with(&format!("{}-", lib)) && n.ends_with(".dll")))
         .map(|lib| format!("{}-*.dll", lib))
         .collect()
+}
+
+/// An SVR's version; its file is read again only when it changes (the start screen asks again and again).
+fn svr_version(dir: &Path) -> Option<u32> {
+    static LAST: Mutex<Option<(PathBuf, Option<SystemTime>, Option<u32>)>> = Mutex::new(None);
+    let at = std::fs::metadata(dir.join("svr_game64.dll")).and_then(|m| m.modified()).ok();
+    let mut g = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((d, t, v)) = g.as_ref() {
+        if d == dir && *t == at {
+            return *v;
+        }
+    }
+    let v = crate::svr::version(dir);
+    *g = Some((dir.to_path_buf(), at, v));
+    v
+}
+
+/// Is SVR there and the newest, for the Export page: as in status().
+pub fn svr_status() -> Value {
+    let dir = svr_folder();
+    let complete = dir.as_deref().map_or(false, |d| svr_missing_libraries(d).is_empty());
+    let (have, newest) = (dir.as_deref().and_then(svr_version), crate::svr::newest());
+    json!({"state": crate::svr::state(dir.as_deref(), complete, have, newest), "version": have, "newest": newest, "install": crate::svr::install_state()})
+}
+
+/// Download the newest SVR into TASurf's own folder and use that one.
+pub fn install_svr() -> Result<(), String> {
+    // its movies go to its own folder, where a render looks for them
+    if crate::render::svr_in_game() {
+        return Err("the game is running with the SVR you have: close it first".into());
+    }
+    crate::svr::install(|dir| save(&json!({"svr_dir": slashes(dir)})).map(|_| ()))
 }
 
 /// What the searches found, once per run of the app (the start screen asks again and again while a launch is
@@ -520,6 +556,7 @@ pub fn status() -> Value {
     let cstrike = s.cstrike_dir.clone().filter(|c| c.join("gameinfo.txt").is_file()).or_else(|| found_game.clone());
     let svr = s.svr_dir.clone().filter(|d| launcher_in(d).is_some()).or_else(|| found_svr.clone());
     let mut checks = Vec::new();
+    let mut svr_state: Value;
     match &cstrike {
         Some(c) => match game_exe(c) {
             Some(exe) => checks.push(check("game", true, "Counter-Strike: Source", slashes(&exe))),
@@ -530,17 +567,27 @@ pub fn status() -> Value {
     match &svr {
         Some(d) => {
             let missing = svr_missing_libraries(d);
-            checks.push(if missing.is_empty() {
-                check("svr", true, "SVR", slashes(&launcher_in(d).unwrap_or_default()))
-            } else {
+            let have = svr_version(d);
+            let newest = crate::svr::newest();
+            svr_state = json!({"state": crate::svr::state(Some(d), missing.is_empty(), have, newest), "version": have, "newest": newest});
+            checks.push(if !missing.is_empty() {
                 check("svr", false, "SVR", format!(
-                    "incomplete: {} missing from {}. Download svr.zip again ({}) and extract all of it there; if the file \
-                     disappears again, your antivirus took it (Windows Security: Protection history)",
-                    missing.join(", "), slashes(d), SVR_RELEASES))
+                    "incomplete: {} missing from {}. If a file disappears again after installing it, your antivirus took it \
+                     (Windows Security: Protection history)",
+                    missing.join(", "), slashes(d)))
+            } else if svr_state["state"] == "outdated" {
+                check("svr", false, "SVR", format!("version {} in {} is older than the newest, {}, and may not work with the game any more",
+                    have.unwrap_or(0), slashes(d), newest.unwrap_or(0)))
+            } else {
+                check("svr", true, "SVR", format!("{}{}", have.map_or(String::new(), |v| format!("version {}, ", v)), slashes(d)))
             });
         }
-        None => checks.push(check("svr", false, "SVR", format!("not found: pick its folder (download: {})", SVR_RELEASES))),
+        None => {
+            svr_state = json!({"state": "missing", "version": null, "newest": crate::svr::newest()});
+            checks.push(check("svr", false, "SVR", format!("not found. It records the videos. Install it, or pick its folder ({})", SVR_RELEASES)));
+        }
     }
+    svr_state["install"] = crate::svr::install_state();
     if let Some(c) = &cstrike {
         let mm = loader_state(c);
         let mm_detail = match mm {
@@ -576,6 +623,7 @@ pub fn status() -> Value {
             "svr_dir": s.svr_dir.is_none() && found_svr.is_some(),
         },
         "checks": checks,
+        "svr": svr_state,
         "maps": maps,
         "game_running": game_running(),
         "launch": launch_state(),
@@ -654,11 +702,7 @@ fn say(msg: String) {
 /// SVR's game profile for this launch: the game itself (by its path, in whichever library it is), the map and the
 /// window (the plugin runs tasurf_session.cfg itself). SVR adds -steam -insecure +sv_lan 1 -console -novid -noip.
 fn write_profile(svr: &Path, exe: &Path, s: &Settings) -> Result<(), String> {
-    let mut args = format!("-game cstrike -windowed -w {} -h {}", s.width, s.height);
-    if s.borderless {
-        args += " -noborder -x 0 -y 0";
-    }
-    args += &format!(" +map {}", s.map);
+    let args = game_args(s).join(" ");
     let text = format!(
         "name=Counter-Strike: Source (TASurf)\nother_path={}\ndemo_path=cstrike\nargs={}\n",
         exe.display(),
@@ -686,7 +730,18 @@ fn svr_log_tail(svr: &Path) -> String {
     lines[lines.len().saturating_sub(4)..].join(" / ")
 }
 
-/// Start the game (in the background; launch_state says how it goes). Settings in body are saved first.
+/// The game's own options for this launch (SVR's profile has the same).
+fn game_args(s: &Settings) -> Vec<String> {
+    let mut args: Vec<String> = ["-game", "cstrike", "-windowed", "-w", &s.width.to_string(), "-h", &s.height.to_string()].map(String::from).into();
+    if s.borderless {
+        args.extend(["-noborder", "-x", "0", "-y", "0"].map(String::from));
+    }
+    args.extend(["+map".to_string(), s.map.clone()]);
+    args
+}
+
+/// Start the game (in the background; launch_state says how it goes). Settings in body are saved first. Its
+/// without_svr starts it by itself, to edit but not to record.
 pub fn launch(body: &Value) -> Result<Value, String> {
     let s = save(body)?;
     if with_launch(|l| l.state == "starting") {
@@ -697,16 +752,23 @@ pub fn launch(body: &Value) -> Result<Value, String> {
     }
     let cstrike = s.cstrike_dir.clone().or_else(|| found().0).ok_or("Counter-Strike: Source wasn't found: pick its folder")?;
     let exe = game_exe(&cstrike).ok_or("no cstrike_win64.exe in the game's folder")?;
-    let svr = s.svr_dir.clone().or_else(|| found().1).ok_or("SVR wasn't found: pick its folder")?;
-    let missing = svr_missing_libraries(&svr);
-    if !missing.is_empty() {
-        return Err(format!("SVR is incomplete: {} missing from {}. Download svr.zip again ({}) and extract all of it there",
-            missing.join(", "), slashes(&svr), SVR_RELEASES));
-    }
-    let launcher = svr.join(if is_64(&exe) { "svr_launcher64.exe" } else { "svr_launcher.exe" });
-    if !launcher.is_file() {
-        return Err(format!("no {} in {}", launcher.file_name().unwrap_or_default().to_string_lossy(), slashes(&svr)));
-    }
+    let svr = if body.get("without_svr").and_then(Value::as_bool) == Some(true) {
+        None
+    } else {
+        if crate::svr::installing() {
+            return Err("SVR is still being installed: try again in a moment".into());
+        }
+        let svr = svr_folder().ok_or("SVR wasn't found: install it or pick its folder under Game setup")?;
+        let missing = svr_missing_libraries(&svr);
+        if !missing.is_empty() {
+            return Err(format!("SVR is incomplete: {} missing from {}. Install it again under Game setup", missing.join(", "), slashes(&svr)));
+        }
+        let launcher = svr.join(if is_64(&exe) { "svr_launcher64.exe" } else { "svr_launcher.exe" });
+        if !launcher.is_file() {
+            return Err(format!("no {} in {}", launcher.file_name().unwrap_or_default().to_string_lossy(), slashes(&svr)));
+        }
+        Some((svr, launcher))
+    };
     if s.map.is_empty() || !maps(&cstrike).contains(&s.map) {
         return Err(format!("the game has no map {:?}", s.map));
     }
@@ -715,7 +777,7 @@ pub fn launch(body: &Value) -> Result<Value, String> {
     }
     with_launch(|l| *l = Launch { state: "starting".into(), log: Vec::new(), error: None, started: now(), errors: Some(ErrorLog::now(&cstrike)) });
     std::thread::spawn(move || {
-        let result = run_launch(&s, &cstrike, &exe, &svr, &launcher);
+        let result = run_launch(&s, &cstrike, &exe, svr.as_ref());
         if let Err(e) = result {
             if s.sessions_only && !game_running() {
                 let _ = set_loader(&cstrike, false);
@@ -729,10 +791,12 @@ pub fn launch(body: &Value) -> Result<Value, String> {
     Ok(launch_state())
 }
 
-fn run_launch(s: &Settings, cstrike: &Path, exe: &Path, svr: &Path, launcher: &Path) -> Result<(), String> {
+fn run_launch(s: &Settings, cstrike: &Path, exe: &Path, svr: Option<&(PathBuf, PathBuf)>) -> Result<(), String> {
     install_plugin(cstrike, &say)?;
     set_loader(cstrike, true)?;
-    write_profile(svr, exe, s)?;
+    if let Some((svr, _)) = svr {
+        write_profile(svr, exe, s)?;
+    }
     if !running("steam.exe") {
         say("starting Steam".into());
         let steam = steam_dir().map(|d| d.join("steam.exe")).filter(|p| p.is_file()).ok_or("Steam isn't running and wasn't found")?;
@@ -742,17 +806,30 @@ fn run_launch(s: &Settings, cstrike: &Path, exe: &Path, svr: &Path, launcher: &P
         }
         std::thread::sleep(Duration::from_secs(8)); // signing in
     }
-    say(format!("starting CS:S on {} through SVR", s.map));
-    let status = Command::new(launcher)
-        .arg(PROFILE)
-        .current_dir(svr)
-        .status()
-        .map_err(|e| format!("couldn't run {}: {}", launcher.display(), e))?;
-    if !status.success() {
-        return Err(format!("SVR's launcher failed ({}): {}", status, svr_log_tail(svr)));
-    }
-    if !wait_for(game_running, 90) {
-        return Err(format!("the game didn't start: {}", svr_log_tail(svr)));
+    if let Some((svr, launcher)) = svr {
+        say(format!("starting CS:S on {} through SVR", s.map));
+        let status = Command::new(launcher)
+            .arg(PROFILE)
+            .current_dir(svr)
+            .status()
+            .map_err(|e| format!("couldn't run {}: {}", launcher.display(), e))?;
+        if !status.success() {
+            return Err(format!("SVR's launcher failed ({}): {}", status, svr_log_tail(svr)));
+        }
+        if !wait_for(game_running, 90) {
+            return Err(format!("the game didn't start: {}", svr_log_tail(svr)));
+        }
+    } else {
+        say(format!("starting CS:S on {} without SVR", s.map));
+        Command::new(exe)
+            .args(SVR_ARGS)
+            .args(game_args(s))
+            .current_dir(exe.parent().unwrap_or(Path::new(".")))
+            .spawn()
+            .map_err(|e| format!("couldn't start {}: {}", exe.display(), e))?;
+        if !wait_for(game_running, 90) {
+            return Err("the game didn't start".into());
+        }
     }
     say("the game is starting".into());
     with_launch(|l| l.state = "running".into());

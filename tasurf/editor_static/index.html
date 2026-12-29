@@ -447,8 +447,42 @@
   .pvnote { min-height: 16px; color: var(--dim); font-size: var(--fs-xs); }
   .xmain { display: grid; gap: 7px; padding: 12px; }
   #x_form { --plw: 84px; }
+  /* the overlays: what's on, their boxes on the preview, and the events they go by */
+  .prow.top { align-items: start; height: auto; } .prow.top .pl { line-height: 22px; }
+  #ovplaces:not([hidden]) { display: flex; margin-left: calc(var(--plw) + 8px); } #ovplaces .pl { display: none; }
+  .ovlist { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; flex: 1; }
+  #ovlayer { position: absolute; inset: 0; pointer-events: none; }
+  .ovbox { position: absolute; pointer-events: auto; cursor: move; border: 1px solid transparent; border-radius: 4px; touch-action: none; }
+  .pvframe:hover .ovbox, .ovbox:focus-visible, .ovbox.on { border-color: rgba(255, 255, 255, .45); }
+  .ovbox:hover, .ovbox:focus-visible, .ovbox.on { border-color: var(--link); outline: none; }
+  .ovbox i { position: absolute; width: 14px; height: 14px; opacity: 0; }
+  .ovbox i::after { content: ""; position: absolute; inset: 3px; background: var(--link); border-radius: 2px; }
+  .ovbox:hover i, .ovbox:focus-visible i, .ovbox.on i { opacity: 1; }
+  .ovsnap { position: absolute; background: var(--link); opacity: .8; }
+  #ovtrack { background: var(--panel); padding: 0 12px 8px 8px; border-top: 1px solid var(--line); }
+  .evrow { display: flex; align-items: center; gap: 12px; height: 36px; }
+  .evl { width: 34px; color: var(--dim); font-size: var(--fs-xs); } .evr { min-width: 74px; }
+  #evstrip { position: relative; flex: 1; height: 20px; margin: 0 7px; border-radius: 3px; background: var(--field); outline-offset: 3px; touch-action: none; }
+  #evstrip .evseg { position: absolute; top: 0; bottom: 0; box-shadow: none; background: #3f5876; color: var(--text); font-size: var(--fs-xs); line-height: 20px; padding: 0 9px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: 0; border-right: 1px solid var(--field); pointer-events: none; }
+  #evstrip .evseg:nth-child(even) { background: #34485f; } #evstrip .evseg.of-bonus { background: #5f4a78; } #evstrip .evseg.of-map { background: var(--card); }
+  #evstrip button { position: absolute; top: 50%; padding: 0; height: auto; min-width: 0; border: 0; background: none; transform: translate(-50%, -50%); width: 14px; cursor: pointer; }
+  #evstrip button::after { content: ""; display: block; margin: 0 auto; }
+  #evstrip .stage { height: 20px; cursor: ew-resize; } #evstrip .stage.first { cursor: pointer; }
+  #evstrip .stage::after { width: 9px; height: 9px; background: var(--bright); transform: rotate(45deg); box-shadow: 0 0 0 1px var(--field); }
+  #evstrip .retry::after { width: 6px; height: 12px; border: 1.5px solid var(--warn); border-radius: 3px; }
+  #evstrip .inside::after { width: 5px; height: 5px; border-radius: 50%; background: var(--dim); }
+  #evstrip .timer0, #evstrip .timer1 { top: 0; height: 12px; cursor: ew-resize; }
+  #evstrip .timer0::after, #evstrip .timer1::after { width: 0; height: 0; border: 5px solid transparent; border-bottom: 0; border-top: 8px solid var(--good); }
+  #evstrip .timer1::after { border-top-color: var(--bad); }
+  #evstrip button.on::after { box-shadow: 0 0 0 2px var(--kf); } #evstrip .timer0.on::after, #evstrip .timer1.on::after { box-shadow: none; border-top-color: var(--kf); }
+  #evstrip .now { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--bright); pointer-events: none; }
+  #evedit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 26px; } #evedit .note { flex: 0 1 auto; }
+  #evedit input[type=text] { width: 130px; } #evedit input[type=number] { width: 72px; }
   .xmain .seg, .field.wide { display: flex; } .xmain .seg button { flex: 1; } .field.wide input:not([type=checkbox]) { flex: 1; width: 0; }
   #rgo { margin-top: 4px; }
+  #x_need:empty { display: none; } #x_need { display: grid; gap: 6px; }
+  #x_need > div { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px; background: var(--list); color: var(--warn); } #x_need span { flex: 1; }
+  #svrdlg { width: 460px; } #su_checks .check button { margin-left: 6px; height: 22px; padding: 0 8px; }
   #x_more .pc { flex-wrap: wrap; } #x_more select { max-width: 100%; }
   #x_form input[type=color] { width: 34px; height: 24px; padding: 0 2px; }
   .rgrp { margin-top: 6px; color: var(--text); font-size: var(--fs-sm); font-weight: 600; } .rgrp:first-child { margin-top: 0; }
@@ -585,7 +619,7 @@
     <div class="li"><i></i><i class="sw" style="color:var(--camera)"></i><span><b>The camera</b> replays show on auto-strafe: the yaw played, smoothed
       with the ticks either side (it looks along the velocity, which zigzags a little each tick for the most speed), easing in and
       out over 16 ticks. Worked out from the game's preview of these inputs and baked with the run; only the view, the run is the same.
-      Settings (Camera) can smooth the whole run instead, or turn it off for a robotic look.</span></div>
+      The rest of the run is smoothed too, unless you pick auto-strafe only in Settings (Camera) or on the Export page, or turn it off for a robotic look.</span></div>
     <div class="li"><i></i><i class="sw" style="color:var(--look)"></i><span><b>Look</b> (only with a replay pitch): the pitch replays show, down is down;
       dashed grey, the run's own pitch.</span></div>
     <span class="grp">Keys</span>
@@ -659,6 +693,12 @@
   </section>
 </div>
 
+<dialog id="svrdlg">
+  <div class="dlghead" id="svrtitle"></div>
+  <div class="dlgbody"><div id="svrtext"></div><div class="note" id="svrmsg"></div></div>
+  <div class="dlgfoot"><button type="button" id="svrcancel">Cancel</button><button type="button" id="svrskip">Start without SVR</button><button type="button" id="svrold"></button><button type="button" id="svrgo" class="primary"></button></div>
+</dialog>
+
 <dialog id="newdlg"><form id="newform">
   <div class="dlghead" id="newtitle">New timeline</div>
   <div id="newgame"><span class="pl">In the game, on</span><select id="newon" class="grow1" title="The maps the game has"></select><button type="button" id="newgogame"></button></div>
@@ -674,12 +714,16 @@
 
 <div id="exportpage" class="page" hidden>
   <section class="panel" id="xpreview">
-    <div class="pvstage" id="pvstage"><div class="pvframe" id="pvframe"><canvas id="pvcanvas"></canvas><div id="pvmsg"></div></div></div>
+    <div class="pvstage" id="pvstage"><div class="pvframe" id="pvframe"><canvas id="pvcanvas"></canvas><div id="pvmsg"></div><div id="ovlayer"></div></div></div>
     <div class="pvnote" id="pvnote"></div>
     <div class="pvbar">
       <button id="pvplay" class="primary" title="Play the preview at the game's speed"><i data-ic="play"></i></button>
       <input id="pvtick" type="range" min="0" max="0" step="1" value="0" title="The tick to preview">
       <span id="pvtime">0.000 s</span>
+    </div>
+    <div id="ovtrack" hidden>
+      <div class="evrow"><span class="evl" title="What the timer, the mini map, the graph and the stage text go by">Events</span><div id="evstrip" tabindex="0"></div><span class="evr"></span></div>
+      <div id="evedit"></div>
     </div>
   </section>
   <section class="panel" id="xside">
@@ -689,12 +733,24 @@
           type="button" data-for="edit" title="DNxHR in a mov: large, made for editing">Video editor</button></span></div>
         <div class="prow"><span class="pl">Frame rate</span><span class="seg" id="x_fps"><button type="button" data-fps="60">60</button><button type="button" data-fps="120">120</button><button
           type="button" data-fps="240">240</button></span></div>
-        <div class="prow"><span class="pl">Add</span><label class="chk"><input id="r_velo" type="checkbox">Speed on screen</label></div>
-        <div class="prow"><span class="pl"></span><label class="chk" title="Blends many frames into each one, as a camera does"><input id="r_motion_blur" type="checkbox">Motion blur</label></div>
+        <div class="prow top"><span class="pl">Overlays</span><div class="ovlist">
+          <label class="chk" title="The path still ahead, drawn in the game"><input id="r_ov_path" type="checkbox">Path</label>
+          <label class="chk" title="The keys pressed: WASD, jump and duck"><input id="r_ov_keys" type="checkbox">Keys</label>
+          <label class="chk" title="The speed as a number"><input id="r_velo" type="checkbox">Speed</label>
+          <label class="chk" title="The speed over the stage"><input id="r_ov_graph" type="checkbox">Speed graph</label>
+          <label class="chk" title="The stage from above: the path ahead in orange, what's done in grey"><input id="r_ov_map" type="checkbox">Mini map</label>
+          <label class="chk" title="The run's time, and the stage's"><input id="r_ov_timer" type="checkbox">Timer</label>
+          <label class="chk" title="The stage's name, fading out, as you get into it"><input id="r_ov_stage" type="checkbox">Stage text</label>
+        </div></div>
+        <div class="prow" id="ovplaces" hidden><span class="pl"></span><span class="note">Drag to place</span><span class="push"></span><button type="button" id="ovreset" title="Every overlay back to its own corner and size">Reset places</button></div>
+        <div class="prow"><span class="pl">Camera</span><select id="x_cam" title="What the replay looks along; the run is the same. Saved with the timeline, also in Settings">
+          <option value="all">Smooth the whole run</option><option value="strafe">Smooth auto-strafe only</option><option value="off">As played</option></select></div>
+        <div class="prow"><span class="pl">Add</span><label class="chk" title="Blends many frames into each one, as a camera does"><input id="r_motion_blur" type="checkbox">Motion blur</label></div>
         <div class="prow"><span class="pl"></span><label class="chk" title="Record the game's sound too"><input id="r_audio" type="checkbox">Sound</label></div>
         <div class="prow"><span class="pl">Name</span><span class="field wide"><input id="x_name" type="text" spellcheck="false" maxlength="68"
           title="The video's name: letters, digits, - _ and . (a space becomes _). Empty: the timeline's"><span class="u" id="x_ext">.mp4</span></span></div>
         <div class="note" id="x_namenote"></div>
+        <div id="x_need"></div>
         <button id="rgo" class="primary big" title="Save, bake, and record the run in the game"><i data-ic="record"></i>Render video</button>
         <div class="note" id="rstate"></div>
       </div>
@@ -730,8 +786,8 @@
         <span class="field" title="Down the screen: -100 top, 0 middle, 100 bottom"><input id="r_velo_y" type="number" min="-100" max="100" step="1"><span class="u">down</span></span>
         <select id="r_velo_anchor" title="Which way the text grows"><option value="center">centred</option><option value="left">from the left</option><option value="right">from the right</option></select>
         <span class="field" title="How often the number changes"><input id="r_velo_fps" type="number" min="1" max="1000" step="1"><span class="u">/ s</span></span></span></div>
-      <div class="prow" data-on="r_velo"><span class="pl">Delay</span><span class="pc"><span class="field"><input id="r_lagcomp" type="number" min="0" max="2" step="0.01"><span class="u">s</span></span>
-        <span class="muted ell">shifts the number back to match the picture</span></span></div>
+      <div class="prow" data-on="r_velo r_ov_keys r_ov_graph r_ov_map r_ov_timer r_ov_stage"><span class="pl">Delay</span><span class="pc"><span class="field"><input id="r_lagcomp" type="number" min="0" max="2" step="0.01"><span class="u">s</span></span>
+        <span class="muted ell">shifts the overlays to match the picture</span></span></div>
         </div>
       </section>
     </div>
@@ -840,7 +896,7 @@
       <h3>How it works</h3>
       <ol>
         <li><b>Render video</b> saves and bakes the timeline, as Run does. In the game you're moved to the spectators and watch the replay
-          bot in first person (with the replay pitch from Look); the path drawings are hidden.</li>
+          bot in first person (with the replay pitch from Look); the path drawings are hidden, unless Path is on.</li>
         <li>The bot plays the run at normal speed (slower with motion blur, which renders many frames for each one). SVR records from
           tick 0 to the last tick, plus the seconds after it you set.</li>
         <li>Then you're put back on your team where you were, and the video is moved to the project's <code>videos</code> folder. It
@@ -858,16 +914,25 @@
           it; DNxHR (mov or mkv) makes large files that video editors handle best</span>
         <span class="k">Quality</span><span>H.264's CRF: lower is better and larger, 0 is lossless. Encoding: slower presets make slightly
           smaller files and take much longer</span>
+        <span class="k">Camera</span><span>Smooth the whole run evens out every turn. Smooth auto-strafe only leaves recorded parts and turns with one key as they
+          were played. It needs the game's preview of your latest edits; Render video plays it first if it's missing</span>
         <span class="k">Motion blur</span><span>blends many rendered frames into each video frame, as a camera does: samples are per video
           frame (60 at 60 fps is 3600 frames a second of video), exposure is how much of each frame's time they cover</span>
+        <span class="k">Overlays</span><span>Path is drawn in the game. The others, except Speed, are put on the recorded video afterwards, which
+          needs FFmpeg: open a terminal and type <code>winget install ffmpeg</code>. If that fails, you keep the video without them.
+          Drag one on the preview to move it, its corner to size it, double-click it to put it back</span>
+        <span class="k">Events</span><span>under the preview: where stages (◆), other tries (▯) and teleports inside a stage (•) are, and where the timer
+          starts and stops (▼). They're found from the names on the map, which can be wrong: click one to change its type or name, or
+          drag it. What a place is counts for every run on that map; when things happen, for this timeline only</span>
         <span class="k">Speed on screen</span><span>SVR's speed number, of the player you watch: horizontal, 3D or vertical; its font,
-          colours, border or shadow; where on screen (-100 to 100 across and down, 0 is the middle); how often it changes; and a delay
-          to match the picture</span>
+          colours, border or shadow; where on screen (-100 to 100 across and down, 0 is the middle); how often it changes. The delay
+          matches it, and the other overlays, to the picture</span>
         <span class="k">Camera</span><span>show the weapon or not, and the seconds of video after the last tick</span>
       </div>
       <h3>SVR</h3>
       <p class="hint">Recording uses SVR (Source Video Render, <a href="https://github.com/crashfort/SourceDemoRender">github.com/crashfort/SourceDemoRender</a>),
-        installed separately. TASurf writes its settings as SVR's profile <code>data/profiles/tasurf.ini</code> before each render.</p>
+        which TASurf can install for you: it asks when SVR is missing or a newer version is out. A game update can break an old SVR. You can also start the game
+        without SVR, to edit but not to record. TASurf writes its settings as SVR's profile <code>data/profiles/tasurf.ini</code> before each render.</p>
     </div>
   </div>
 </aside>
@@ -882,10 +947,10 @@
       <label class="chk"><input id="set_follow" type="checkbox">A and D follow the yaw: moving a yaw keyframe holds A where the yaw turns left and D where it turns right (not where you set them by hand: Shift+A lets those follow again)</label>
       <div class="setsec">Camera <span class="muted">this timeline's: saved with it, so its renders always look the same</span></div>
       <div class="note">What replays and renders look along. The run is the same whichever you pick.</div>
-      <label class="chk"><input type="radio" name="set_cam" value="strafe">Smooth auto-strafe: its zigzag evened out, easing in and out of
-        your curve; everywhere else exactly your yaw</label>
       <label class="chk"><input type="radio" name="set_cam" value="all">Smooth the whole run: every tick averaged with the ticks around it
         (never across a teleport); also evens out a recording's hand shake, and rounds sharp turns very slightly</label>
+      <label class="chk"><input type="radio" name="set_cam" value="strafe">Smooth auto-strafe only: its zigzag evened out, easing in and out of
+        your curve; everywhere else exactly your yaw</label>
       <label class="chk"><input type="radio" name="set_cam" value="off">Off, a robotic look: the yaw played, zigzag and all</label>
       <div class="setsec">Keyboard <span class="muted">click a key, then press the new one (Esc: keep it, Backspace: none)</span></div>
       <div id="set_keys" class="setkeys"></div>
@@ -1228,9 +1293,9 @@ function cameraRun(yaws, ranges) {
   }
   return out;
 }
-// The timeline's camera_smoothing (Settings): "strafe" (auto-strafe only), "all" (the whole run) or "off" (the yaw
+// The timeline's camera_smoothing (Settings): "all" (the whole run, the default), "strafe" (auto-strafe only) or "off" (the yaw
 // played, a robotic look); and the ticks it smooths, [start, end)
-function cameraMode() { return S.norm && S.norm.camera_smoothing || "strafe"; }
+function cameraMode() { return S.norm && S.norm.camera_smoothing || "all"; }
 function cameraRanges() {
   const m = cameraMode();
   return m === "all" ? [[0, S.norm.length]] : m === "strafe" ? (S.norm.strafe || []).map(x => [x.from, x.to]) : [];
@@ -3711,6 +3776,7 @@ function renderFill(s) {
   }
   const [x, y] = String(s.velo_align).split(" ");
   $("r_velo_x").value = x; $("r_velo_y").value = y;
+  ExportView.places = { ...(s.ov_place || {}) };
   renderShow();
 }
 function renderForm() {
@@ -3720,12 +3786,14 @@ function renderForm() {
     out[k] = el.type === "checkbox" ? el.checked : el.type === "color" ? rgbaOf(el.value, s[k]) : el.type === "number" ? +el.value : el.value;
   }
   out.velo_align = `${+$("r_velo_x").value} ${+$("r_velo_y").value}`;
+  out.ov_place = ExportView.places;
   return out;
 }
 function renderShow() {  // only what applies: the encoder's own rows, and what's on
   const dnx = $("r_encoder").value === "dnxhr";
   document.querySelectorAll("#exportpage [data-enc]").forEach(r => { r.hidden = (r.dataset.enc === "dnxhr") !== dnx; });
-  document.querySelectorAll("#exportpage [data-on]").forEach(r => { r.hidden = !$(r.dataset.on).checked; });
+  document.querySelectorAll("#exportpage [data-on]").forEach(r => { r.hidden = !r.dataset.on.split(" ").some(id => $(id).checked); });
+  ExportView.show();
   if (dnx && $("r_container").value === "mp4") $("r_container").value = "mov";
   $("x_for").querySelectorAll("button").forEach(b => b.classList.toggle("on", (b.dataset.for === "edit") === dnx));
   $("x_fps").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.fps === +$("r_fps").value));
@@ -3736,9 +3804,11 @@ function renderShow() {  // only what applies: the encoder's own rows, and what'
 function renderJob(j) {  // the render under way, or the last one
   const st = $("rstate");
   if (!j) { st.textContent = ""; return; }
-  st.className = "note " + (j.state === "failed" ? "bad" : j.state === "done" ? "good" : "warn");
+  st.className = "note " + (j.state === "failed" ? "bad" : j.state === "done" && !j.error ? "good" : "warn");
   st.textContent = j.state === "rendering" ? `recording ${j.file}: the run plays in the game…`
-    : j.state === "encoding" ? `finishing ${j.file}…` : j.state === "done" ? `saved ${j.file}` : `didn't render: ${j.error}`;
+    : j.state === "encoding" ? `finishing ${j.file}…`
+    : j.state === "overlays" ? `drawing the overlays on ${j.file}: ${Math.min(100, Math.floor(100 * (j.overlaid || 0) / Math.max(1, (j.overlay || {}).frames || 1)))}%`
+    : j.state === "done" ? `saved ${j.file}${j.error ? `, but ${j.error}` : ""}` : `didn't render: ${j.error}`;
 }
 function renderVideos(list) {
   $("x_count").textContent = list && list.length ? list.length : "none yet";
@@ -3754,11 +3824,38 @@ async function exportRefresh() {
   renderFill(RENDER.st.settings);
   $("rsize").textContent = RENDER.st.size;
   $("x_out").textContent = RENDER.st.videos ? `Kept in ${RENDER.st.videos}` : "";
-  renderJob(RENDER.st.job); renderVideos(RENDER.st.video_list);
+  renderNeeds(); renderJob(RENDER.st.job); renderVideos(RENDER.st.video_list);
+  if (!RENDER.st.svr.newest) setTimeout(renderLook, 4000);  // GitHub is being asked
+  if (RENDER.st.job && ["rendering", "encoding", "overlays"].includes(RENDER.st.job.state)) renderPoll();  // the page was loaded again meanwhile
   if (RENDER.nameFor !== S.name) { $("x_name").value = ""; RENDER.nameFor = S.name; }  // another timeline: its own name
   videoNameShow();
   PV3.t = S.tick; pvDraw();  // the preview starts at the editor's tick
 }
+// What a video needs and isn't there, with a button that installs it: SVR, and FFmpeg for the overlays drawn on the video.
+function renderNeeds() {
+  const st = RENDER.st, svr = Start.svrNeed(st.svr), ff = !st.ffmpeg && Overlay.NAMES.some(n => $("r_ov_" + n).checked);
+  const raw = S.norm && cameraMode() === "strafe" && !cameraRanges().length;
+  if (S.norm) $("x_cam").value = cameraMode();
+  $("x_cam").disabled = !S.norm;
+  $("x_need").innerHTML = (raw ? `<div><span>The camera won't be smoothed: this timeline has no auto-strafe</span><button type="button" data-need="cam">Smooth the whole run</button></div>` : "") +
+    (svr ? `<div><span>${esc(svr.short)}</span><button type="button" data-need="svr">${svr.button}</button></div>` : "") +
+    (ff ? `<div><span>The overlays need FFmpeg${RENDER.ffWait ? ". Finish in the terminal that opened" : ""}</span><button type="button" data-need="ffmpeg">Install FFmpeg</button></div>` : "");
+}
+$("x_cam").onchange = e => setCamera(e.target.value);
+async function renderLook() {  // is it there now?
+  if (PAGE.cur !== "export") return;
+  try { const st = await api("/api/render"); Object.assign(RENDER.st, { svr: st.svr, ffmpeg: st.ffmpeg }); } catch (e) { return; }
+  if (RENDER.st.ffmpeg) { clearInterval(RENDER.ffWait); RENDER.ffWait = 0; }
+  renderNeeds();
+}
+$("x_need").onclick = async e => {
+  const what = e.target.dataset.need; if (!what) return;
+  if (what === "cam") { setCamera("all"); return; }
+  if (what === "svr") { await Start.askSvr(RENDER.st.svr, false); renderLook(); return; }
+  const r = await api("/api/ffmpeg/install", {}); if (r.error) { status(r.error, "bad"); return; }
+  clearInterval(RENDER.ffWait); RENDER.ffWait = setInterval(renderLook, 3000); renderNeeds();
+};
+window.addEventListener("focus", () => { if (RENDER.ready) renderLook(); });
 async function renderSave() {
   try { const r = await api("/api/render/settings", renderForm()); if (r.error) throw new Error(r.error); RENDER.st = r; return true; }
   catch (e) { $("rstate").className = "note bad"; $("rstate").textContent = e.message; return false; }
@@ -3786,28 +3883,56 @@ $("x_name").addEventListener("input", e => {  // a space becomes _, as the game 
   if (fixed !== el.value) { el.value = fixed; el.setSelectionRange(at, at); }
   videoNameShow();
 });
+// The game must have played these very inputs for the camera to be smoothed along them and for the path: plays them now if it
+// hasn't. Gives that run, or null.
+async function playedRun() {
+  const has = () => pvFresh() ? S.pv : S.run && S.run.hash && S.run.hash === S.hash && S.run.status === "complete" ? S.run : null;
+  if (has() || !S.game || !S.game.ok) return has();
+  $("rstate").className = "note"; $("rstate").textContent = "the game plays your latest edits first, sped up…";
+  requestPreview();
+  for (let i = 0; i < 200 && !has(); i++) {
+    await new Promise(k => setTimeout(k, 300));
+    if (i > 5 && !S.pvRequest && !pvSending && !S.request) break;  // it ended without a run (the status bar says why)
+  }
+  return has();
+}
 async function renderGo() {
+  if (RENDER.going) return;
+  RENDER.going = true;
+  try { await renderStart(); } finally { RENDER.going = false; }
+}
+async function renderStart() {
   await flush();
   const v = videoName();
   if (!v.ok) { $("rstate").className = "note bad"; $("rstate").textContent = "the video's name: letters, digits, - _ and . only"; return; }
   if (S.error) { $("rstate").className = "note bad"; $("rstate").textContent = "fix the timeline's error first"; return; }
   if (!await renderSave()) return;
-  const r = await api("/api/render", { name: S.name, doc: S.doc, video: v.typed });
+  const camera = cameraRanges().length > 0, played = camera || $("r_ov_path").checked ? await playedRun() : null, path = played && played.file;
+  if (!played && S.game && S.game.ok && (camera || $("r_ov_path").checked)) {
+    $("rstate").className = "note bad"; $("rstate").textContent = `${$("r_ov_path").checked ? "the path" : "the smooth camera"} needs the game's preview of your latest edits, and it didn't finish: try again, or press Run once`; return;
+  }
+  const snap = ExportView.snap();  // as they are now: what you change while it renders is for the next one
+  const r = await api("/api/render", { name: S.name, doc: S.doc, video: v.typed, path });
   if (r.error) { $("rstate").className = "note bad"; $("rstate").textContent = r.error; return; }
   S.dirty = false; S.request = r.id; pollRequest(r.id);
+  RENDER.snap = { ...snap, id: r.id };
   renderJob({ state: "rendering", file: r.file });
+  renderPoll();
+}
+function renderPoll() {
   clearInterval(RENDER.poll);
   RENDER.poll = setInterval(async () => {
     let st; try { st = await api("/api/render"); } catch (e) { return; }
     RENDER.st = st; renderJob(st.job);
+    if (st.job && st.job.state === "overlays") ExportView.compose(st.job, RENDER.snap);
     if (st.job && (st.job.state === "done" || st.job.state === "failed")) {
       clearInterval(RENDER.poll);
       renderVideos(st.video_list); videoNameShow();
-      status(st.job.state === "done" ? `video saved: ${st.job.path}` : `render: ${st.job.error}`, st.job.state === "done" ? "good" : "bad");
+      status(st.job.state === "done" ? `video saved: ${st.job.path}${st.job.error ? ` (${st.job.error})` : ""}` : `render: ${st.job.error}`, st.job.state === "failed" ? "bad" : st.job.error ? "" : "good");
     }
   }, 700);
 }
-function renderChanged() { renderShow(); renderSave(); pvDraw(); videoNameShow(); }
+function renderChanged() { renderShow(); renderNeeds(); renderSave(); pvDraw(); videoNameShow(); }
 $("x_for").onclick = e => {
   const to = e.target.dataset.for; if (!to || (to === "edit") === ($("r_encoder").value === "dnxhr")) return;
   $("r_encoder").value = to === "edit" ? "dnxhr" : "libx264"; $("r_container").value = to === "edit" ? "mov" : "mp4";
@@ -3840,18 +3965,19 @@ function pvDraw() {
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   const r = pvRun(), n = r && r.x ? r.x.length : 0, t = Math.max(0, Math.min(Math.max(0, n - 1), PV3.t));
   // the view, drawn again only when the tick, the size, the run or the camera changes (the speed's settings: just the text)
-  const key = [t, w, h, r && r.file, r && r.mtime, S.norm && S.norm.camera_smoothing, S.norm && S.norm.map].join("|");
+  const key = [t, w, h, r && r.file, r && r.mtime, S.norm && S.norm.camera_smoothing, S.norm && S.norm.map, $("r_ov_path").checked].join("|");
   if (key !== PV3.key || PV3.pending) {
     PV3.frame = PV3.frame || document.createElement("canvas");
     if (PV3.frame.width !== w || PV3.frame.height !== h) { PV3.frame.width = w; PV3.frame.height = h; }
-    const res = window.View3D && View3D.snapshot ? View3D.snapshot(PV3.frame, t, w, h) : { ok: false, wait: "", why: "the 3D view isn't here" };
+    const res = window.View3D && View3D.snapshot ? View3D.snapshot(PV3.frame, t, w, h, $("r_ov_path").checked) : { ok: false, wait: "", why: "the 3D view isn't here" };
     Object.assign(PV3, { key, ok: res.ok, why: res.why, wait: res.wait, pending: !!res.wait, pitch: res.pitch || 0 });
     if (PV3.pending && !PV3.retry) PV3.retry = setTimeout(() => { PV3.retry = 0; pvDraw(); }, 400);  // while the map loads
   }
   const ctx = c.getContext("2d");
   if (PV3.ok) { pvSky(ctx, w, h, PV3.pitch); ctx.drawImage(PV3.frame, 0, 0); } else { ctx.fillStyle = ink("field"); ctx.fillRect(0, 0, w, h); }
   $("pvmsg").textContent = PV3.ok ? "" : PV3.why || PV3.wait;
-  pvVelo(ctx, w, vw, r, t);
+  PV3.velo = null; pvVelo(ctx, w, vw, r, t);
+  ExportView.draw(ctx, w, h, r, t);
   const slider = $("pvtick");
   slider.max = Math.max(0, n - 1); slider.value = Math.round(t);
   fillSlider(slider);
@@ -3878,6 +4004,8 @@ function pvVelo(ctx, w, vw, r, t) {
   const sv = RENDER.st.settings, col = rgba($("r_velo_color").value, sv.velo_color), bcol = rgba($("r_velo_border_color").value, sv.velo_border_color);
   const border = (+$("r_velo_border").value || 0) * k, shadow = (+$("r_velo_shadow").value || 0) * k;
   ctx.save(); ctx.font = font; ctx.textAlign = align; ctx.textBaseline = "middle";
+  const wide = ctx.measureText(text).width;
+  PV3.velo = { x: (align === "left" ? x : align === "right" ? x - wide : x - wide / 2) / w, y: (y - size * 0.6) / h, w: wide / w, h: size * 1.2 / h };  // for dragging it
   if (shadow > 0) { ctx.fillStyle = bcol; ctx.fillText(text, x + shadow, y + shadow); }
   if (border > 0) {  // the inner half of a stroke, only where the letters are, on a layer of its own
     const tw = ctx.measureText(text).width, pad = Math.ceil(size), lw = Math.ceil(tw) + 2 * pad, lh = Math.ceil(size * 2);
@@ -4067,12 +4195,13 @@ $("set_reset").onclick = () => { SETTINGS.keys = {}; saveSettings(); renderKeys(
 $("set_autosave").onchange = e => { SETTINGS.autosave = e.target.checked; saveSettings(); };
 $("set_follow").onchange = e => { SETTINGS.followKeys = e.target.checked; saveSettings(); };
 // the timeline's camera: an edit like any other (undo), but only what replays show, so its hash and preview stay
-document.querySelectorAll("input[name=set_cam]").forEach(r => r.onchange = () => {
-  if (!S.norm || !r.checked) return;
-  pushUndo(); S.norm.camera_smoothing = r.value; changed();
-  status(r.value === "all" ? "camera: the whole run smoothed" : r.value === "off" ? "camera: the yaw played, a robotic look"
-    : "camera: auto-strafe smoothed", "good");
-});
+function setCamera(v) {
+  if (!S.norm || v === cameraMode()) return;
+  pushUndo(); S.norm.camera_smoothing = v; changed();
+  if (RENDER.ready) { renderNeeds(); pvDraw(); }
+  status(v === "all" ? "camera: the whole run smoothed" : v === "off" ? "camera: the yaw played, a robotic look" : "camera: auto-strafe smoothed", "good");
+}
+document.querySelectorAll("input[name=set_cam]").forEach(r => r.onchange = () => { if (r.checked) setCamera(r.value); });
 $("setbtn").onclick = openSettings;
 $("toexport").onclick = () => showPage("export");
 document.addEventListener("click", e => { if (e.target.tagName === "BUTTON") e.target.blur(); });
@@ -4196,6 +4325,9 @@ window.addEventListener("load", () => {  // every script is in
 <script src="moves.js"></script><!-- a run cut into moves -->
 <script src="panel.js"></script><!-- the Moves panel -->
 <script src="predict.js"></script><!-- the instant prediction (it needs the map's brushes: /api/mapclip) -->
+<script src="stages.js"></script><!-- which stage a run is in -->
+<script src="overlay.js"></script><!-- the overlays on exported videos -->
+<script src="exportview.js"></script><!-- placing them on the Export page's preview, and their events -->
 <script src="view3d.js"></script><!-- 3D view, and the Export page's preview -->
 </body>
 </html>

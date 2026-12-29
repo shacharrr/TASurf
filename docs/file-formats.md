@@ -31,7 +31,10 @@ load surf_beginner_edit.preview
 preview
 ```
 
-The last line is `run` (normal speed, a numbered run CSV), `preview` (sped up,
+A render's last lines are `render <movie file>`, `tail <seconds>`, `viewmodel 0|1` and, from plugin 0.18, `path <run CSV>`:
+the path drawn in the video (docs/research/video-overlays.md).
+
+Otherwise the last line is `run` (normal speed, a numbered run CSV), `preview` (sped up,
 `runs/<name>.preview.csv`), or `record <tick>`: the timeline plays you to that tick,
 then you're recorded (`<name>.record.tas`; the recording is saved as
 `baked/<name>_from<tick>.tas`). The editor replaces a pending `preview` with a newer
@@ -163,7 +166,7 @@ tick,yaw,pitch,forwardmove,sidemove,buttons
 * `@view_yaw <first tick> <yaw>...` (after the tick lines and any `@view_pitch`
   lines): the camera replays show on those ticks, up to 16 values a line, 4 decimals,
   one line for each run of consecutive ticks (or more, 16 at a time); other ticks
-  show the yaw played. The editor writes them for auto-strafe ranges (or the whole run:
+  show the yaw played. The editor writes them for the whole run (or only its auto-strafe ranges:
   the timeline's `camera_smoothing`) once the game
   has played the same inputs (`rust/src/camera.rs`: that path's yaw smoothed with the
   ticks either side), and only for plugins 0.15 and later, which put them on the

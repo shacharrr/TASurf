@@ -15,8 +15,104 @@
 //   render <file>      the movie's file name in SVR's data/movies (name.mp4, name.mov or name.mkv)
 //   tail <seconds>     video after the last tick (default 0.5)
 //   viewmodel 0|1      show the weapon (default 0)
+//   path <csv>         draw the path still ahead, from this run CSV (0.18; default none)
+//
+// The path in the video is not draw.sp's, which sends the same beams again and again and would flicker: each piece is
+// sent once, a while before the player gets there, and lives exactly until then. So it's always the path ahead, up to
+// the next teleport. Walls hide it, as the game draws it.
 
 // The render's state and what the request asked for are declared in types.sp (remote.sp reads requests first).
+
+#define RENDER_PIECE 4      // ticks in one beam
+#define RENDER_AHEAD 10.0   // seconds of path in view (a beam lives at most 25.6)
+#define RENDER_JUMP 131.0   // units in a tick no speed reaches: a teleport
+
+ArrayList g_RenderPoints;  // the path (draw.sp's points); null: none
+int g_RenderFirst;         // the tick of its first point
+int g_RenderNext;          // the point the next beam starts at
+
+// The request's path, loaded. False: it can't be (why is in error).
+bool Render_LoadPath(char[] error, int errlen)
+{
+	delete g_RenderPoints;
+	if (g_ReqRenderPath[0] == '\0')
+	{
+		return true;
+	}
+	if (!IsValidName(g_ReqRenderPath))
+	{
+		strcopy(error, errlen, "bad path file name");
+		return false;
+	}
+	char path[PLATFORM_MAX_PATH];
+	BuildPath(Path_SM, path, sizeof(path), "%s/runs/%s", TAS_DATA_DIR, g_ReqRenderPath);
+	g_RenderPoints = new ArrayList(DRAW_POINT);
+	if (!Draw_LoadCsv(path, g_RenderPoints, g_RenderFirst, error, errlen))
+	{
+		delete g_RenderPoints;
+		return false;
+	}
+	g_RenderNext = 0;
+	return true;
+}
+
+// Send the pieces that come into view at tick (OnPlayerRunCmdPost, before the run: tick 0).
+void Render_DrawPath(int host, int tick)
+{
+	if (g_RenderPoints == null)
+	{
+		return;
+	}
+	int n = g_RenderPoints.Length, now = tick - g_RenderFirst;
+	int ahead = now + RoundToNearest(RENDER_AHEAD / GetTickInterval());
+	if (g_RenderNext < now)
+	{
+		g_RenderNext = now;
+	}
+	int budget = g_cvDrawBudget.IntValue;
+	float p[DRAW_POINT], q[DRAW_POINT], r[DRAW_POINT], a[3], b[3];
+	int color[4];
+	SetColor(color, 255, 154, 42);
+	for (int sent = 0; sent < budget && g_RenderNext < n - 1 && g_RenderNext < ahead; sent++)
+	{
+		int from = g_RenderNext, to = from;
+		g_RenderPoints.GetArray(from, p, sizeof(p));
+		q = p;
+		bool teleport = false;
+		while (to < n - 1 && to < from + RENDER_PIECE)
+		{
+			g_RenderPoints.GetArray(to + 1, r, sizeof(r));
+			float dx = r[0] - q[0], dy = r[1] - q[1], dz = r[2] - q[2];
+			if (SquareRoot(dx * dx + dy * dy + dz * dz) > RENDER_JUMP)
+			{
+				teleport = true;
+				break;
+			}
+			q = r;
+			to++;
+		}
+		if (teleport && to == from)
+		{
+			if (now < from)
+			{
+				return;  // what's after a teleport shows once the player is there
+			}
+			g_RenderNext = from + 1;
+			continue;
+		}
+		for (int c = 0; c < 3; c++)
+		{
+			a[c] = p[c];
+			b[c] = q[c];
+		}
+		a[2] += g_cvDrawZOffset.FloatValue;
+		b[2] += g_cvDrawZOffset.FloatValue;
+		float life = (to - now) * GetTickInterval();
+		TE_SetupBeamPoints(a, b, g_BeamModel, 0, 0, 0, life > 0.1 ? life : 0.1, g_cvBeamWidth.FloatValue, g_cvBeamWidth.FloatValue, 0, 0.0, color, 0);
+		TE_SendToClient(host);
+		g_RenderNext = to;
+	}
+}
 
 bool Render_Active()
 {
@@ -29,6 +125,7 @@ void Render_ResetRequest()
 	g_ReqRenderFile[0] = '\0';
 	g_ReqRenderTail = 0.5;
 	g_ReqRenderViewmodel = false;
+	g_ReqRenderPath[0] = '\0';
 }
 
 // A movie file name SVR takes: letters, digits, _ - . and one of its containers.
@@ -58,12 +155,27 @@ void Render_Begin(int runner, int host)
 	{
 		cheats.SetInt(1);  // SVR's movie config sets it too; hiding beams and the weapon needs it now
 	}
+	char error[256];
+	if (!Render_LoadPath(error, sizeof(error)))
+	{
+		TAS_Print(host, "render: no path in the video: %s", error);
+	}
+	// the path drawings on screen live on until their time is up: hidden, or with a path in the video waited for
+	float wait = 0.6;
+	if (g_RenderPoints != null && g_Drawing && g_DrawLife + 0.2 > wait)
+	{
+		wait = g_DrawLife + 0.2;
+	}
 	Draw_Clear();
-	ClientCommand(host, "r_drawbeams 0; r_drawviewmodel %d", g_RenderViewmodel ? 1 : 0);
+	ClientCommand(host, "r_drawbeams %d; r_drawviewmodel %d", g_RenderPoints != null ? 1 : 0, g_RenderViewmodel ? 1 : 0);
+	if (g_BeamModel <= 0)
+	{
+		Draw_Precache();
+	}
 	ChangeClientTeam(host, CS_TEAM_SPECTATOR);
 	g_RenderPhase = Render_PreRoll;
 	TAS_Print(host, "render: %s to %s (you watch the replay bot; you're put back afterwards)", g_BakedName, g_RenderFile);
-	CreateTimer(0.6, Timer_RenderGo, _, TIMER_FLAG_NO_MAPCHANGE);
+	CreateTimer(wait, Timer_RenderGo, _, TIMER_FLAG_NO_MAPCHANGE);
 }
 
 public Action Timer_RenderGo(Handle timer)
@@ -115,6 +227,7 @@ void Render_Tick(int runner, int tick)
 		return;
 	}
 	Render_Watch(host, runner);
+	Render_DrawPath(host, tick);
 	if (tick == 0 && !g_RenderMovie)
 	{
 		// timeout: SVR stops by itself should endmovie never come (the game hung, the plugin was reloaded)
@@ -175,6 +288,7 @@ void Render_Restore()
 	}
 	g_RenderPhase = Render_None;
 	g_RenderMovie = false;
+	delete g_RenderPoints;
 	Remote_ResetDraw();  // the editor's drawing comes back
 }
 
@@ -198,6 +312,7 @@ void Render_OnMapEnd()
 	{
 		g_RenderPhase = Render_None;
 		g_RenderMovie = false;
+		delete g_RenderPoints;
 		if (g_RenderSetCheats)
 		{
 			ConVar cheats = FindConVar("sv_cheats");

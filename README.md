@@ -13,8 +13,11 @@ _Automatically runs CS:S on `-insecure` to minimize VAC danger._
 * **Metamod:Source** and **SourceMod**, see https://www.sourcemod.net/downloads.php?branch=stable for installation
   (tested with Metamod:Source 1.12.0-git1227 and SourceMod 1.12.0-git7255).
 
-* **SVR** (Source Video Render) by Crashfort,
-  https://github.com/crashfort/SourceDemoRender/releases/latest.
+TASurf offers to install these two when they're missing; you can also do it yourself:
+* **SVR** (Source Video Render) by Crashfort, for recording videos,
+  https://github.com/crashfort/SourceDemoRender/releases/latest. TASurf also says when a newer version is out: a game
+  update can break an old one. Without SVR you can start the game and edit, but not record.
+* **FFmpeg**, only for keys, speed graph, mini map, timer and stage text on exported videos: `winget install ffmpeg` in a terminal.
 
 **2. TASurf:**
 Download the installer from the
@@ -222,7 +225,7 @@ docs/timeline-format.md     timeline JSON reference
 docs/file-formats.md        baked file, start file, run CSV and metadata formats
 docs/design.md              determinism model, reset sequence, known limits, later milestones
 timelines/example_surf.json example timeline for surf_beginner
-tasurf/editor_static/       the editor page (index.html), its start screen (start.js), menus (menubar.js), Moves panel (moves.js, panel.js), 3D view (view3d.js) and prediction (predict.js, movement.wasm)
+tasurf/editor_static/       the editor page (index.html), its start screen (start.js), menus (menubar.js), Moves panel (moves.js, panel.js), 3D view (view3d.js), exported videos' overlays (stages.js, overlay.js, exportview.js) and prediction (predict.js, movement.wasm)
 tests/                      the prediction against recorded runs (Node), and those runs cut small
 rust/                       the back end: baker, checks, editor server, command line
   src/                      one module per job: timeline.rs, interp.rs, bake.rs, editdoc.rs, editor.rs, ...
@@ -267,7 +270,7 @@ tasurf install
 ```
 
 **Launch options.** With the desktop app you don't need any: it starts the game itself (see **Desktop app**),
-through SVR, which adds `-insecure` (no VAC for that session) and `-console`. Without the app, set CS:S launch
+through SVR (or without it, the same way), with `-insecure` (no VAC for that session) and `-console`. Without the app, set CS:S launch
 options in Steam to `-insecure -console` while you use TASurf, and remove them before playing on public servers.
 
 ### Desktop app

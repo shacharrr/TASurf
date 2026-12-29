@@ -70,7 +70,7 @@ fn settings_are_written_only_when_not_the_default() {
     let off = edited(&doc, &json!({"camera_smoothing": "off"}));
     assert_eq!(normalized(&parse(&off))["camera_smoothing"], json!("off"));
     assert_eq!(edited(&off, &json!({"length": 101}))["camera_smoothing"], json!("off"));
-    assert!(edited(&off, &json!({"camera_smoothing": "strafe"})).get("camera_smoothing").is_none());
+    assert!(edited(&off, &json!({"camera_smoothing": "all"})).get("camera_smoothing").is_none());
     for bad in [json!("smooth"), json!(false), json!(null)] {
         assert!(apply_edits(&doc, &json!({ "camera_smoothing": bad })).is_err());
     }

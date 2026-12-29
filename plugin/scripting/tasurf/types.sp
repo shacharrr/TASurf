@@ -147,3 +147,4 @@ bool g_ReqRender;
 char g_ReqRenderFile[128];
 float g_ReqRenderTail = 0.5;
 bool g_ReqRenderViewmodel;
+char g_ReqRenderPath[128];  // the run CSV whose path is drawn in the video; empty: none

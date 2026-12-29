@@ -523,8 +523,8 @@ fn the_replay_camera_is_baked_but_not_hashed() {
 #[test]
 fn camera_smoothing_changes_the_view_only() {
     let strafing = with(&ops_doc(), json!({"strafe": [{"from": 30, "to": 40}]}));
-    assert_eq!(parse(&strafing).camera_smoothing, "strafe");
-    for mode in ["all", "off"] {
+    assert_eq!(parse(&strafing).camera_smoothing, "all");
+    for mode in ["strafe", "off"] {
         let other = with(&strafing, json!({ "camera_smoothing": mode }));
         assert_eq!(parse(&other).camera_smoothing, mode);
         assert_eq!(baked(&other), baked(&strafing));

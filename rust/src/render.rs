@@ -6,6 +6,9 @@
 //! plugin plays it on the replay bot with you watching in first person and starts and ends the movie. Then the
 //! finished file is moved from SVR's movies folder (data/movies, its README says) to the project's videos.
 //!
+//! With overlays on (OVERLAYS), the movie goes through compose.rs on the way: SVR records at a higher quality than the
+//! video's, since it's encoded again. The speed is SVR's own (velo_*), and the path is the plugin's, in the game.
+//!
 //! Only a game started through SVR can render: without SVR, startmovie is the engine's own, which writes
 //! thousands of image files into the game folder. So the game process must have SVR's module loaded.
 
@@ -25,6 +28,8 @@ const STYLES: [&str; 3] = ["normal", "italic", "extraitalic"];
 const WEIGHTS: [&str; 11] =
     ["thin", "extralight", "light", "semilight", "normal", "medium", "semibold", "bold", "extrabold", "black", "extrablack"];
 const ANCHORS: [&str; 3] = ["left", "center", "right"];
+/// The overlays the page draws, each ov_<name> on or off, with its place in ov_place.
+pub const OVERLAYS: [&str; 5] = ["keys", "graph", "map", "timer", "stage"];
 const LENGTHS: [&str; 3] = ["xy", "xyz", "z"];
 
 /// The settings with their defaults: SVR's, except H.264 in mp4 (a file to share as it is; SVR's default, DNxHR in
@@ -38,6 +43,7 @@ pub fn defaults() -> Map<String, Value> {
         "velo_border_color": "0 0 0 255", "velo_border": 0, "velo_shadow": 0, "velo_style": "normal",
         "velo_weight": "bold", "velo_align": "0 90", "velo_anchor": "center", "velo_length": "xy", "velo_fps": 20,
         "lagcomp": 0.1, "viewmodel": false, "tail": 0.5,
+        "ov_path": false, "ov_keys": false, "ov_graph": false, "ov_map": false, "ov_timer": false, "ov_stage": false, "ov_place": {},
     });
     match v {
         Value::Object(m) => m,
@@ -129,6 +135,23 @@ fn check(k: &str, v: &Value) -> Result<Value, String> {
         "velo_fps" => int(1, 1000),
         "lagcomp" => num(0.0, 2.0),
         "tail" => num(0.0, 10.0),
+        "ov_path" | "ov_keys" | "ov_graph" | "ov_map" | "ov_timer" | "ov_stage" => flag(),
+        // where you put them: {name: {ax, ay: the side it keeps to (0, 0.5, 1), x, y: where that is (0..1), s: its size}}
+        "ov_place" => {
+            let bad = || "the overlays' places aren't right".to_string();
+            let places = v.as_object().ok_or_else(bad)?;
+            for (name, p) in places {
+                let n = |k: &str| p.get(k).and_then(Value::as_f64);
+                let ok = OVERLAYS.contains(&name.as_str())
+                    && ["ax", "ay"].iter().all(|k| n(k).map_or(false, |a| [0.0, 0.5, 1.0].contains(&a)))
+                    && ["x", "y"].iter().all(|k| n(k).map_or(false, |a| (0.0..=1.0).contains(&a)))
+                    && n("s").map_or(false, |a| (0.25..=4.0).contains(&a));
+                if !ok {
+                    return Err(bad());
+                }
+            }
+            Ok(v.clone())
+        }
         _ => Err(format!("unknown render setting {:?}", k)),
     }
 }
@@ -186,15 +209,66 @@ pub fn profile_text(s: &Map<String, Value>) -> String {
     out
 }
 
+/// Does the page draw anything on the video?
+fn overlaid(s: &Map<String, Value>) -> bool {
+    OVERLAYS.iter().any(|o| s.get(&format!("ov_{}", o)).and_then(Value::as_bool) == Some(true))
+}
+
+/// What SVR records with: the settings, but nearly lossless when the movie is encoded again with the overlays.
+fn recording(s: &Map<String, Value>) -> Map<String, Value> {
+    let mut r = s.clone();
+    if overlaid(s) {
+        r.insert("crf".into(), json!(s["crf"].as_i64().unwrap_or(15).clamp(1, 8)));
+        r.insert("preset".into(), json!("ultrafast"));
+    }
+    r
+}
+
+// ---------------------------------------------------------------- what you corrected about stages and the timer
+// In tasurf.local.json, "overlay_events": maps {map: {id: fix}} (what a place is, the same for every run there) and
+// timelines {name: {...}} (when things happen in that one). stages.js and overlay.js say what's in them.
+
+pub fn events(map: &str, timeline: &str) -> Value {
+    let all = read_local().get("overlay_events").cloned().unwrap_or(Value::Null);
+    let of = |group: &str, name: &str| all.get(group).and_then(|g| g.get(name)).cloned().unwrap_or_else(|| json!({}));
+    json!({"map": of("maps", map), "timeline": of("timelines", timeline)})
+}
+
+pub fn save_events(body: &Map<String, Value>) -> Result<(), String> {
+    static SAVING: Mutex<()> = Mutex::new(());
+    let _one = SAVING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut m = read_local();
+    let mut all = m.get("overlay_events").and_then(Value::as_object).cloned().unwrap_or_default();
+    for (group, key, value) in [("maps", "map", "map_events"), ("timelines", "timeline", "timeline_events")] {
+        let (Some(name), Some(v)) = (body.get(key).and_then(Value::as_str).filter(|n| !n.is_empty()), body.get(value)) else { continue };
+        let v = v.as_object().ok_or("the events must be an object")?;
+        let mut g = all.get(group).and_then(Value::as_object).cloned().unwrap_or_default();
+        if v.is_empty() {
+            g.remove(name);
+        } else {
+            g.insert(name.into(), Value::Object(v.clone()));
+        }
+        all.insert(group.into(), Value::Object(g));
+    }
+    m.insert("overlay_events".into(), Value::Object(all));
+    let text = serde_json::to_string_pretty(&Value::Object(m)).unwrap_or_default() + "\n";
+    std::fs::write(local_path(), text).map_err(|e| format!("couldn't save the events: {}", e))
+}
+
+fn ffmpeg() -> Option<PathBuf> {
+    crate::compose::ffmpeg(read_local().get("ffmpeg").and_then(Value::as_str))
+}
+
 // ---------------------------------------------------------------- the render under way
 
 #[derive(Default, Clone)]
 struct Job {
-    state: String, // "rendering", "encoding", "done", "failed"
+    state: String, // "rendering", "encoding", "overlays", "done", "failed"
     file: String,
     path: Option<PathBuf>,
     request: String,
-    error: Option<String>,
+    error: Option<String>, // also with "done": why the overlays aren't on it
+    overlay: Option<Value>, // what the page needs to draw the overlays: {csv, width, height, frames}
 }
 
 static JOB: Mutex<Option<Job>> = Mutex::new(None);
@@ -216,11 +290,14 @@ pub fn status() -> Value {
         "settings": settings(),
         "choices": {"encoder": ENCODERS, "container": CONTAINERS, "preset": PRESETS, "dnxhr_profile": DNXHR,
                     "velo_style": STYLES, "velo_weight": WEIGHTS, "velo_anchor": ANCHORS, "velo_length": LENGTHS},
+        "svr": launch::svr_status(),
         "svr_dir": svr_dir().map(|d| d.display().to_string().replace('\\', "/")),
         "size": format!("{} × {}", ls.width, ls.height),
         "videos": launch::videos_dir().display().to_string().replace('\\', "/"),
         "video_list": video_list(),
+        "ffmpeg": ffmpeg().map(|f| f.display().to_string().replace('\\', "/")),
         "job": j.map(|j| json!({"state": j.state, "file": j.file, "request": j.request, "error": j.error,
+                                "overlay": j.overlay, "overlaid": crate::compose::frames_done(),
                                 "path": j.path.map(|p| p.display().to_string().replace('\\', "/"))})),
     })
 }
@@ -230,7 +307,7 @@ fn svr_dir() -> Option<PathBuf> {
 }
 
 /// Is SVR in the game that's running? (Its module in the process: tasklist /M.)
-fn svr_in_game() -> bool {
+pub fn svr_in_game() -> bool {
     if !cfg!(windows) {
         return false;
     }
@@ -283,36 +360,42 @@ pub fn video_base(typed: &str) -> Result<Option<String>, String> {
 
 /// What the render needs before it's asked for, and its request's extra lines; then (after the editor sent the
 /// request, with its id) watch() follows it. video: the name typed on the Export page ("": the timeline's).
-pub fn prepare(timeline: &str, video: &str) -> Result<(String, String), String> {
+/// path: the run whose path the game draws (its CSV's name), when it's the timeline as it is now.
+pub fn prepare(timeline: &str, video: &str, path: Option<&str>) -> Result<(String, String), String> {
     let base = video_base(video)?.unwrap_or_else(|| timeline.to_string());
-    if matches!(job().map(|j| j.state), Some(ref s) if s == "rendering" || s == "encoding") {
+    if matches!(job().map(|j| j.state), Some(ref s) if ["rendering", "encoding", "overlays"].contains(&s.as_str())) {
         return Err("a render is under way already".into());
     }
-    let svr = svr_dir().ok_or("SVR wasn't found: pick its folder under Game setup, on the start screen")?;
+    let svr = svr_dir().ok_or("SVR isn't installed: it records the videos")?;
     if !launch::game_running() {
         return Err("the game isn't running: press Start at the top".into());
     }
     if !svr_in_game() {
-        return Err("the game wasn't started through SVR, so it can't record: close it and start it from TASurf".into());
+        return Err("the game is running without SVR, so it can't record: close it and start it again from TASurf, with SVR".into());
     }
     let s = settings();
+    if overlaid(&s) && ffmpeg().is_none() {
+        return Err("the overlays need FFmpeg, which isn't installed: open a terminal, type  winget install ffmpeg  and press Enter (or turn the overlays off)".into());
+    }
     let profiles = svr.join("data").join("profiles");
     std::fs::create_dir_all(&profiles).map_err(|e| e.to_string())?;
-    std::fs::write(profiles.join("tasurf.ini"), profile_text(&s)).map_err(|e| format!("couldn't write SVR's profile: {}", e))?;
+    std::fs::write(profiles.join("tasurf.ini"), profile_text(&recording(&s))).map_err(|e| format!("couldn't write SVR's profile: {}", e))?;
     let videos = launch::videos_dir();
     let file = movie_name(&base, s["container"].as_str().unwrap_or("mp4"), &movie_dirs(&svr), &videos);
     let action = format!(
-        "render {}\ntail {}\nviewmodel {}",
+        "render {}\ntail {}\nviewmodel {}{}",
         file,
         s["tail"].as_f64().unwrap_or(0.5),
-        if s["viewmodel"].as_bool().unwrap_or(false) { 1 } else { 0 }
+        if s["viewmodel"].as_bool().unwrap_or(false) { 1 } else { 0 },
+        if s["ov_path"].as_bool().unwrap_or(false) { format!("\npath {}", path.ok_or("the path needs a run to draw: play the timeline once in the game first")?) } else { String::new() }
     );
     Ok((file, action))
 }
 
 /// Follow a render the game was asked for: its run, then the movie file, moved to the project's videos.
 pub fn watch(request: String, file: String, data_dir: PathBuf) {
-    set_job(|j| *j = Job { state: "rendering".into(), file: file.clone(), path: None, request: request.clone(), error: None });
+    set_job(|j| *j = Job { state: "rendering".into(), file: file.clone(), path: None, request: request.clone(), error: None, overlay: None });
+    let s = settings(); // as they are now: changes on the page while it renders are for the next one
     std::thread::spawn(move || {
         let fail = |e: String| set_job(|j| {
             j.state = "failed".into();
@@ -336,6 +419,7 @@ pub fn watch(request: String, file: String, data_dir: PathBuf) {
         }
         let text = std::fs::read_to_string(&result).unwrap_or_default();
         let status = text.lines().find_map(|l| l.strip_prefix("status ")).unwrap_or("").to_string();
+        let csv = text.lines().find_map(|l| l.strip_prefix("csv ")).unwrap_or("").to_string();
         let detail = text.lines().find_map(|l| l.strip_prefix("detail ")).unwrap_or("").to_string();
         if !status.starts_with("complete") {
             return fail(format!("the run didn't complete ({}): {}", status, detail));
@@ -355,9 +439,11 @@ pub fn watch(request: String, file: String, data_dir: PathBuf) {
                         || (std::fs::copy(&src, &dest).ok() == std::fs::metadata(&src).ok().map(|m| m.len())
                             && std::fs::remove_file(&src).is_ok()));
                 if moved {
+                    let trouble = if overlaid(&s) { put_overlays(&request, &s, &csv, &dest).err() } else { None };
                     return set_job(|j| {
                         j.state = "done".into();
                         j.path = Some(dest.clone());
+                        j.error = trouble.map(|e| format!("the overlays aren't on it: {}", e));
                     });
                 }
             } else if start.elapsed() > Duration::from_secs(20) {
@@ -374,6 +460,25 @@ pub fn watch(request: String, file: String, data_dir: PathBuf) {
             std::thread::sleep(Duration::from_millis(500));
         }
     });
+}
+
+/// The overlays on the movie at `dest`, in its place. On an error it's still there as SVR made it.
+fn put_overlays(request: &str, s: &Map<String, Value>, csv: &str, dest: &Path) -> Result<(), String> {
+    let ff = ffmpeg().ok_or("FFmpeg isn't there any more")?;
+    let m = crate::compose::probe(&ff, dest)?;
+    let ext = dest.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default();
+    let part = dest.with_extension(format!("overlays.{}", ext));
+    crate::compose::start(&ff, request, s, dest, m, &part)?;
+    let frames = (m.seconds * s["fps"].as_f64().unwrap_or(60.0)).round() as u64;
+    set_job(|j| {
+        j.state = "overlays".into();
+        j.overlay = Some(json!({"csv": csv, "width": m.width, "height": m.height, "frames": frames}));
+    });
+    crate::compose::wait(&part)?;
+    std::fs::rename(&part, dest).map_err(|e| {
+        let _ = std::fs::remove_file(&part);
+        format!("couldn't replace {}: {}", dest.display(), e)
+    })
 }
 
 /// SVR is done with a movie: nothing else has it open (it opens with no sharing at all, which fails while SVR's
@@ -498,6 +603,23 @@ mod tests {
             assert!(t.lines().any(|l| l == line), "{} not in\n{}", line, t);
         }
         assert!(!t.contains("tail") && !t.contains("viewmodel"), "{}", t);
+    }
+
+    #[test]
+    fn overlays_are_settings() {
+        let mut s = defaults();
+        assert!(!overlaid(&s) && recording(&s) == s);
+        s.insert("ov_path".into(), json!(true));
+        assert!(!overlaid(&s), "the game draws the path");
+        s.insert("ov_map".into(), json!(true));
+        assert!(overlaid(&s) && recording(&s)["crf"] == 8 && s["crf"] == 15);
+        assert!(!profile_text(&s).contains("ov_"));
+        let place = json!({"map": {"ax": 1, "ay": 0, "x": 0.98, "y": 0.04, "s": 1.5}});
+        assert_eq!(check("ov_place", &place).unwrap(), place);
+        for bad in [json!([]), json!({"map": {}}), json!({"cat": place["map"]}), json!({"map": {"ax": 0.3, "ay": 0, "x": 0, "y": 0, "s": 1}}),
+            json!({"map": {"ax": 1, "ay": 0, "x": 2, "y": 0, "s": 1}}), json!({"map": {"ax": 1, "ay": 0, "x": 1, "y": 0, "s": 9}})] {
+            assert!(check("ov_place", &bad).is_err(), "{}", bad);
+        }
     }
 
     #[test]

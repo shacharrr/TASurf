@@ -15,7 +15,7 @@
 #pragma semicolon 1
 #pragma newdecls required
 
-#define TAS_VERSION "0.17.0"
+#define TAS_VERSION "0.18.0"
 
 public Plugin myinfo =
 {
