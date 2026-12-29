@@ -602,7 +602,7 @@ pub fn normalized(tl: &Timeline) -> Value {
     if tl.autobhop {
         m.insert("autobhop".into(), Value::Bool(true));
     }
-    if tl.camera_smoothing != "strafe" {
+    if tl.camera_smoothing != "all" {
         m.insert("camera_smoothing".into(), Value::String(tl.camera_smoothing.clone()));
     }
     if !tl.ad_by_hand.is_empty() {
@@ -695,10 +695,10 @@ pub fn apply_edits(doc: &Value, edits: &Value) -> Res<Value> {
     match edits.get("camera_smoothing") {
         // written only when not the default
         None => {}
-        Some(Value::String(v)) if v == "strafe" => {
+        Some(Value::String(v)) if v == "all" => {
             new.shift_remove("camera_smoothing");
         }
-        Some(Value::String(v)) if v == "all" || v == "off" => {
+        Some(Value::String(v)) if v == "strafe" || v == "off" => {
             new.insert("camera_smoothing".into(), Value::String(v.clone()));
         }
         Some(other) => {

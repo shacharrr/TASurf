@@ -48,7 +48,7 @@ keys are errors, so typos such as `"form"` instead of `"from"` are caught.
 | `keys`     | no  | key ranges (below) |
 | `strafe`   | no  | auto-strafe ranges (below) |
 | `autobhop` | no  | `true`: holding jump jumps again the moment you land (below). Default `false`. |
-| `camera_smoothing` | no | what replays look along: `"strafe"` (default), `"all"` or `"off"` (below). |
+| `camera_smoothing` | no | what replays look along: `"all"` (default), `"strafe"` or `"off"` (below). |
 | `turns`    | no  | only in older files, ignored (below) |
 | `ad_by_hand` | no | the editor's ticks whose A and D were set by hand (below); not baked |
 
@@ -293,15 +293,16 @@ editor bakes a camera with the run as `@view_yaw` lines (see file-formats.md): t
 averaged with the ticks around it (never across a teleport). The run and its hash are the same whichever
 you pick.
 
-* `"strafe"` (the default): on the auto-strafe ranges, easing in and out over 16 ticks either side;
-  elsewhere exactly the yaw played.
-* `"all"`: on the whole run (also evens out a recording's hand shake; sharp turns get very slightly rounder).
+* `"all"` (the default since plugin 0.18): on the whole run (also evens out a recording's hand shake; sharp turns
+  get very slightly rounder).
+* `"strafe"`: on the auto-strafe ranges, easing in and out over 16 ticks either side; elsewhere exactly the yaw played.
 * `"off"`: the yaw played everywhere, zigzag and all, a robotic look.
 
-Written only when not the default (the editor's Settings, Camera).
+Written only when not the default (the editor's Settings or Export page, Camera). Older versions left out `"strafe"`, so their timelines are now
+smoothed all along.
 
 ```json
-"camera_smoothing": "all"
+"camera_smoothing": "strafe"
 ```
 
 ## turns

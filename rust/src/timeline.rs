@@ -113,7 +113,7 @@ pub struct Timeline {
     pub view_pitch: Option<Vec<Key>>,
     /// a held jump jumps again on landing (the plugin lets it go in the air)
     pub autobhop: bool,
-    /// what replays show (@view_yaw, camera.rs): "strafe" auto-strafe's yaw smoothed, "all" the whole run's, "off" the
+    /// what replays show (@view_yaw, camera.rs): "all" the whole run's yaw smoothed, "strafe" only auto-strafe's, "off" the
     /// yaw played, zigzag and all
     pub camera_smoothing: String,
     /// the editor's: ticks [from, to) whose A and D were set by hand (A and D following the yaw leave them)
@@ -638,8 +638,8 @@ fn parse_by_hand(raw: &Value, length: i64) -> Res<Vec<(i64, i64)>> {
 // --------------------------------------------------------------------------
 // timeline
 
-/// the camera replays show: smoothed on auto-strafe, everywhere, or not
-pub const CAMERA_SMOOTHING: [&str; 3] = ["strafe", "all", "off"];
+/// the camera replays show: smoothed everywhere (the default), on auto-strafe, or not
+pub const CAMERA_SMOOTHING: [&str; 3] = ["all", "strafe", "off"];
 
 const TOP_FIELDS: [&str; 17] = [
     "format", "version", "name", "map", "length", "settings", "start", "input", "yaw", "pitch", "keys", "strafe", "view_pitch",
@@ -721,7 +721,7 @@ pub fn parse_timeline(obj: &Value, path: Option<&Path>, start_search_dirs: &[Pat
         Some(other) => return err(format!("autobhop: expected true or false, got {}", py::repr_value(other))),
     };
     let camera_smoothing = match d.get("camera_smoothing") {
-        None => "strafe".to_string(),
+        None => "all".to_string(),
         Some(Value::String(s)) if CAMERA_SMOOTHING.contains(&s.as_str()) => s.clone(),
         Some(other) => {
             return err(format!(

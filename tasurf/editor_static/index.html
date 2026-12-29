@@ -619,7 +619,7 @@
     <div class="li"><i></i><i class="sw" style="color:var(--camera)"></i><span><b>The camera</b> replays show on auto-strafe: the yaw played, smoothed
       with the ticks either side (it looks along the velocity, which zigzags a little each tick for the most speed), easing in and
       out over 16 ticks. Worked out from the game's preview of these inputs and baked with the run; only the view, the run is the same.
-      Settings (Camera) can smooth the whole run instead, or turn it off for a robotic look.</span></div>
+      The rest of the run is smoothed too, unless you pick auto-strafe only in Settings (Camera) or on the Export page, or turn it off for a robotic look.</span></div>
     <div class="li"><i></i><i class="sw" style="color:var(--look)"></i><span><b>Look</b> (only with a replay pitch): the pitch replays show, down is down;
       dashed grey, the run's own pitch.</span></div>
     <span class="grp">Keys</span>
@@ -744,7 +744,7 @@
         </div></div>
         <div class="prow" id="ovplaces" hidden><span class="pl"></span><span class="note">Drag to place</span><span class="push"></span><button type="button" id="ovreset" title="Every overlay back to its own corner and size">Reset places</button></div>
         <div class="prow"><span class="pl">Camera</span><select id="x_cam" title="What the replay looks along; the run is the same. Saved with the timeline, also in Settings">
-          <option value="strafe">Smooth auto-strafe</option><option value="all">Smooth the whole run</option><option value="off">As played</option></select></div>
+          <option value="all">Smooth the whole run</option><option value="strafe">Smooth auto-strafe only</option><option value="off">As played</option></select></div>
         <div class="prow"><span class="pl">Add</span><label class="chk" title="Blends many frames into each one, as a camera does"><input id="r_motion_blur" type="checkbox">Motion blur</label></div>
         <div class="prow"><span class="pl"></span><label class="chk" title="Record the game's sound too"><input id="r_audio" type="checkbox">Sound</label></div>
         <div class="prow"><span class="pl">Name</span><span class="field wide"><input id="x_name" type="text" spellcheck="false" maxlength="68"
@@ -914,8 +914,8 @@
           it; DNxHR (mov or mkv) makes large files that video editors handle best</span>
         <span class="k">Quality</span><span>H.264's CRF: lower is better and larger, 0 is lossless. Encoding: slower presets make slightly
           smaller files and take much longer</span>
-        <span class="k">Camera</span><span>Smooth auto-strafe evens out only the ticks auto-strafe plays: recorded runs and turns with one key stay as they were
-          played. Smooth the whole run does all of it. It needs the game's preview of your latest edits; Render video plays it first if it's missing</span>
+        <span class="k">Camera</span><span>Smooth the whole run evens out every turn. Smooth auto-strafe only leaves recorded parts and turns with one key as they
+          were played. It needs the game's preview of your latest edits; Render video plays it first if it's missing</span>
         <span class="k">Motion blur</span><span>blends many rendered frames into each video frame, as a camera does: samples are per video
           frame (60 at 60 fps is 3600 frames a second of video), exposure is how much of each frame's time they cover</span>
         <span class="k">Overlays</span><span>Path is drawn in the game. The others, except Speed, are put on the recorded video afterwards, which
@@ -947,10 +947,10 @@
       <label class="chk"><input id="set_follow" type="checkbox">A and D follow the yaw: moving a yaw keyframe holds A where the yaw turns left and D where it turns right (not where you set them by hand: Shift+A lets those follow again)</label>
       <div class="setsec">Camera <span class="muted">this timeline's: saved with it, so its renders always look the same</span></div>
       <div class="note">What replays and renders look along. The run is the same whichever you pick.</div>
-      <label class="chk"><input type="radio" name="set_cam" value="strafe">Smooth auto-strafe: its zigzag evened out, easing in and out of
-        your curve; everywhere else exactly your yaw</label>
       <label class="chk"><input type="radio" name="set_cam" value="all">Smooth the whole run: every tick averaged with the ticks around it
         (never across a teleport); also evens out a recording's hand shake, and rounds sharp turns very slightly</label>
+      <label class="chk"><input type="radio" name="set_cam" value="strafe">Smooth auto-strafe only: its zigzag evened out, easing in and out of
+        your curve; everywhere else exactly your yaw</label>
       <label class="chk"><input type="radio" name="set_cam" value="off">Off, a robotic look: the yaw played, zigzag and all</label>
       <div class="setsec">Keyboard <span class="muted">click a key, then press the new one (Esc: keep it, Backspace: none)</span></div>
       <div id="set_keys" class="setkeys"></div>
@@ -1293,9 +1293,9 @@ function cameraRun(yaws, ranges) {
   }
   return out;
 }
-// The timeline's camera_smoothing (Settings): "strafe" (auto-strafe only), "all" (the whole run) or "off" (the yaw
+// The timeline's camera_smoothing (Settings): "all" (the whole run, the default), "strafe" (auto-strafe only) or "off" (the yaw
 // played, a robotic look); and the ticks it smooths, [start, end)
-function cameraMode() { return S.norm && S.norm.camera_smoothing || "strafe"; }
+function cameraMode() { return S.norm && S.norm.camera_smoothing || "all"; }
 function cameraRanges() {
   const m = cameraMode();
   return m === "all" ? [[0, S.norm.length]] : m === "strafe" ? (S.norm.strafe || []).map(x => [x.from, x.to]) : [];
