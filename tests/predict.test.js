@@ -91,3 +91,43 @@ test("after a small yaw edit, a stretch brings the rest of the run back to its l
   const back = await straysAfter();
   assert.ok(back > edit + 1500, `with those ticks aimed again, it strays at tick ${back}`);
 });
+
+test("a turn ends going the way it was asked to, with one key held", async () => {
+  const run = load("beginner_full_run"), sim = await simulator(run, timelineOf(run)), wrap = d => ((d + 180) % 360 + 360) % 360 - 180;
+  // in open air; at 221 and 569 a wall is near enough for a hard turn to hit it, which an easy one doesn't
+  for (const from of [221, 569, 820, 1436, 3613, 4108]) for (const degrees of [12, -12]) {
+    const to = from + 30, r = sim.turn(from, to, degrees);
+    assert.equal(r.error, undefined, `tick ${from}`);
+    const timeline = timelineOf(run);  // as the editor writes it
+    r.points.forEach(([t, yaw], i) => {
+      const [next, there] = r.points[i + 1] || [t + 1, yaw];
+      for (let k = t; k < next; k++) timeline.yaw[k] = yaw + (there - yaw) * (k - t) / (next - t);
+    });
+    timeline.keys = timeline.keys.flatMap(k => !/^(forward|back|move)/.test(k.key) || k.from < from || k.from >= to ? [k] : []);
+    timeline.keys.push({ key: degrees > 0 ? "moveleft" : "moveright", from, to });
+    const after = await simulator(run, timeline);
+    after.update();
+    while (!after.result().done) await new Promise(r => setTimeout(r, 5));
+    const p = after.result(), i = to - 1 - p.from, heading = (x, y) => Math.atan2(y, x) * 180 / Math.PI;
+    const turned = wrap(heading(p.vx[i], p.vy[i]) - heading(run.vx[from - 1], run.vy[from - 1]));
+    assert.ok(Math.abs(turned - degrees) < 0.1, `tick ${from}: turned ${turned}, asked ${degrees}`);
+    assert.ok(Math.abs(p.hspeed[i] - r.after) < 0.1);
+  }
+  assert.ok(sim.turn(1436, 1446, 120).error);
+});
+
+function movesOf(run) {
+  const page = {};
+  page.window = page;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../tasurf/editor_static/moves.js"), "utf8"), page);
+  return [...page.Moves.find({ n: run.x.length, ground: t => !!run.on_ground[t], vz: t => run.vz[t] }, 12)];
+}
+
+test("a run's moves are its ramps and the air between them", () => {
+  const run = load("beginner_full_run"), moves = movesOf(run);
+  assert.deepEqual(moves.slice(-6).map(m => `${m.kind} ${m.from}`), ["air 3706", "ramp 3939", "air 4007", "ramp 4082", "air 4098", "ground 4173"]);
+  assert.equal(moves[0].from, 0);
+  moves.slice(1).forEach((m, i) => assert.equal(m.from, moves[i].to, "no gaps"));
+  assert.equal(moves.at(-1).to, run.x.length);
+  assert.ok(moves.every(m => m.to - m.from >= 14));
+});

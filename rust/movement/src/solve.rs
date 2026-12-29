@@ -1,5 +1,6 @@
 //! Finding a steer that reaches a gate: the end of a ramp, the start of the next one.
 
+use crate::buttons::WASD;
 use crate::math::{add, dot, heading, length, scale, speed2d, wrap, Vec3};
 use crate::player::{Command, Event, Player, Settings};
 use crate::steer;
@@ -231,30 +232,72 @@ pub fn steer_for_turn(
     ticks: usize,
     turn: f64,
 ) -> Option<f64> {
-    let turned = |steer: f64| {
-        let mut player = *start;
-        let mut total = 0.0;
-        for t in 0..ticks {
-            let was = heading(player.vel);
-            let cmd = steer::command(&player, steer, move_speed, buttons.get(t).copied().unwrap_or(0));
-            player.tick(world, set, &cmd);
-            total += wrap(heading(player.vel) - was);
-        }
-        total * turn.signum()
-    };
-    let (mut low, mut high) = (0.0, HARDEST);
-    if turned(high * turn.signum()) < turn.abs() {
-        return None;
-    }
+    // the easiest that is enough: a harder one may hit a wall, which turns it anyhow
+    let enough = |steer: &f64| turn_of(world, set, start, buttons, move_speed, ticks, steer * turn.signum()) * turn.signum() >= turn.abs();
+    let mut high = (1..=12).map(|i| HARDEST * i as f64 / 12.0).find(enough)?;
+    let mut low = high - HARDEST / 12.0;
     for _ in 0..40 {
         let middle = (low + high) / 2.0;
-        if turned(middle * turn.signum()) < turn.abs() {
-            low = middle
-        } else {
+        if enough(&middle) {
             high = middle
+        } else {
+            low = middle
         }
     }
     Some(high * turn.signum())
+}
+
+/// How many degrees (left positive) holding one steer for `ticks` turns the velocity.
+pub fn turn_of(world: &World, set: &Settings, start: &Player, buttons: &[i32], move_speed: f64, ticks: usize, steer: f64) -> f64 {
+    let mut player = *start;
+    let mut total = 0.0;
+    for t in 0..ticks {
+        let was = heading(player.vel);
+        let cmd = steer::command(&player, steer, move_speed, buttons.get(t).copied().unwrap_or(0));
+        player.tick(world, set, &cmd);
+        total += wrap(heading(player.vel) - was);
+    }
+    total
+}
+
+/// A turn as a timeline plays it: a yaw every few ticks and one side key held.
+pub struct Turn {
+    pub knots: Vec<f64>,
+    /// Positive holds A and turns left, negative D and right. 1 gains the most speed.
+    pub steer: f64,
+    pub end: Player,
+}
+
+/// Turn the velocity by `turn` degrees (left positive) over the ticks of `line`, with a yaw every `every` ticks and A or D
+/// held to match. The other buttons of `line` stay, W and S are let go. None when the turn is too hard for these ticks, or
+/// something in the way keeps it from ending where it was asked to.
+pub fn turn_by(world: &World, set: &Settings, start: &Player, line: &[Command], move_speed: f64, every: usize, turn: f64) -> Option<Turn> {
+    let buttons: Vec<i32> = line.iter().map(|c| c.buttons & !WASD).collect();
+    let mut ask = turn;
+    for _ in 0..4 {
+        let steer = steer_for_turn(world, set, start, &buttons, move_speed, line.len(), ask)?;
+        let held = steered(world, set, start, &buttons, move_speed, line.len().div_ceil(every) * every + 1, steer);
+        let knots: Vec<f64> = unwrapped(&held).into_iter().step_by(every).collect();
+        let end = play_yaw(world, set, start, &held[..line.len()], &knots, every);
+        // straight lines between the yaws turn a little less or more than the steer did: ask for that much more
+        let off = wrap(heading(end.vel) - heading(start.vel) - turn);
+        if off.abs() < 0.05 {
+            return Some(Turn { knots, steer, end });
+        }
+        ask -= off;
+    }
+    None
+}
+
+/// The commands that hold one steer for `ticks`.
+fn steered(world: &World, set: &Settings, start: &Player, buttons: &[i32], move_speed: f64, ticks: usize, steer: f64) -> Vec<Command> {
+    let mut player = *start;
+    let command = |t: usize| {
+        let cmd = steer::command(&player, steer, move_speed, buttons.get(t).copied().unwrap_or(0));
+        player.tick(world, set, &cmd);
+        cmd
+    };
+    (0..ticks).map(command).collect()
 }
 
 /// The hardest steer worth trying: it loses about 60 u/s a second at 1500 u/s.
@@ -380,6 +423,21 @@ mod tests {
             assert!((heading(player.vel) - turn).abs() < 1e-6, "{turn}: {}", heading(player.vel));
         }
         assert_eq!(steer_for_turn(&air, &SET, &start, &[], 400.0, 10, 90.0), None);
+    }
+
+    #[test]
+    fn a_turn_written_as_keys_ends_where_asked() {
+        let (air, start) = (World::empty(), Player::at([0.0; 3], [1200.0, 0.0, 0.0], false));
+        let duck = crate::buttons::DUCK;
+        for (turn, ticks) in [(60.0, 45), (-20.0, 63), (25.0, 7), (170.0, 110)] {
+            let line = vec![Command { yaw: 77.0, forward: 400.0, side: 400.0, buttons: duck }; ticks];
+            let t = turn_by(&air, &SET, &start, &line, 400.0, 10, turn).unwrap();
+            assert!(wrap(heading(t.end.vel) - turn).abs() < 0.05, "{turn}: {}", heading(t.end.vel));
+            assert_eq!(t.steer > 0.0, turn > 0.0);
+            assert!(t.knots.len() * 10 >= ticks);
+        }
+        let line = vec![Command { yaw: 0.0, forward: 0.0, side: 0.0, buttons: 0 }; 10];
+        assert!(turn_by(&air, &SET, &start, &line, 400.0, 10, 90.0).is_none());
     }
 
     #[test]

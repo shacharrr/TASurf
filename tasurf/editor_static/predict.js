@@ -187,10 +187,21 @@
     if (after > NEAR) return { error: `can't get back to your line in these ticks (${Math.round(after)} u off): select more, or undo the edit` };
     return { points: keysFound(2, n), before, after };
   }
-  function cantSolve(from, to) {
+  // A yaw for ticks from..to - 1 that turns by so many degrees (left positive) with A held, D to the right, evenly, which
+  // loses the least (rust/movement's turn_by). { points: [[tick, yaw]], before, after: the speed they end with, most: the
+  // turn that gains the most }, or { error, most }.
+  const SHORTEST_TURN = 5;
+  function turn(from, to, degrees) {
+    const error = cantSolve(from, to, SHORTEST_TURN);
+    if (error) return { error };
+    const n = C.turn(J.best.id, J.best.k, from, to, S.norm.move_speed, degrees), [before, after, most] = view(C.out(), 3);
+    if (!n) return { error: `can't turn ${Math.round(Math.abs(degrees))}° in these ticks`, most };
+    return { points: keysFound(3, n), before, after, most };
+  }
+  function cantSolve(from, to, fewest = 20) {
     update(false); J.key = null;  // the module holds the inputs as they are now; what was predicted is worked out again
     if (!W.ready || !J.best || J.best.k < 1) return "it needs the map and a preview or run of this timeline first";
-    return from < 1 || to - from < 20 ? "select at least 20 ticks, after the first one" : null;
+    return from < 1 || to - from < fewest ? `select at least ${fewest} ticks, after the first one` : null;
   }
   function keysFound(at, n) {
     const o = view(C.out(), at + 2 * n);
@@ -241,7 +252,7 @@
   }
 
   window.Predict = {
-    update, losses, improve, rejoin,
+    update, losses, improve, rejoin, turn,
     result: () => R,
     // what to say about it: loading, why there's none, or where it starts
     status: () => W.loading ? "loading the map's brushes…" : W.error ? `no prediction: ${W.error}` : !R ? "" :

@@ -168,7 +168,7 @@ fn the_view_pitch_moves_with_the_ticks() {
     let new = view(&edited(&doc, &op(&edits, json!({"op": "delete", "from": 5, "to": 15}))));
     assert_eq!(new[..5], old[..5]);
     (15..120).for_each(|t| near(new[t - 10], old[t], 1e-9));
-    assert_eq!(op(&edits, json!({"op": "turn", "from": 2, "to": 8, "rate": 1.0}))["view_pitch"], edits["view_pitch"]);
+    assert_eq!(op(&edits, json!({"op": "strafe", "from": 2, "to": 8, "heading": 1.0}))["view_pitch"], edits["view_pitch"]);
     assert_eq!(op(&edits_of(&ops_doc()), json!({"op": "insert", "at": 3, "count": 2}))["view_pitch"], json!(null));
 }
 
@@ -209,12 +209,6 @@ fn edits_beside_joints_keep_the_rest_to_the_bit() {
         let got = curve(&op(&edits, json!({"op": "delete", "from": a, "to": a + 13})));
         assert_eq!(got, [&old[..a], &old[a + 13..]].concat(), "delete from {a}");
     }
-    for a in (5..180).step_by(12) {
-        for after in ["keep", "shift"] {
-            let got = curve(&op(&edits, json!({"op": "turn", "from": a, "to": a + 12, "rate": 1.5, "after": after})));
-            assert_eq!(got[..a], old[..a], "turn at {a}, {after}");
-        }
-    }
     // held as a joint segment with corners at both ends, whose width can still be set
     for at in [20, 41, 100, 150] {
         let out = op(&edits, json!({"op": "insert", "at": at, "count": 6}));
@@ -225,7 +219,7 @@ fn edits_beside_joints_keep_the_rest_to_the_bit() {
     }
 }
 
-// ---- yaw points and turns ------------------------------------------------
+// ---- yaw points ------------------------------------------------
 
 #[test]
 fn yaw_points_leave_the_ticks_outside_alone() {
@@ -249,64 +243,22 @@ fn yaw_points_leave_the_ticks_outside_alone() {
     for points in [json!([]), json!([[5, 0.0]]), json!([[7, 0.0], [7, 1.0]]), json!([[7, 0.0], [58, 1.0]]), json!([[7, null]])] {
         why_not(&edits, json!({"op": "yaw", "from": 7, "to": 58, "points": points}));
     }
-    let aimed = with(&edits, json!({"strafe": [{"from": 50, "to": 55}]})); // the game aims there
+    let aimed = with(&edits, json!({"strafe": [{"from": 50, "to": 65}]})); // the game aims there
     why_not(&aimed, json!({"op": "yaw", "from": 7, "to": 58, "points": [[7, 0.0]]}));
+    let held = op(&aimed, json!({"op": "yaw", "from": 7, "to": 58, "points": [[7, 0.0]], "hold": "A"}));
+    same_json(&held["strafe"], json!([{"from": 58, "to": 65}]));
+    let sides: Vec<f64> = play(&doc, &held).iter().map(|t| t.sidemove).collect();
+    assert!(sides[7..58].iter().all(|&s| s == -400.0));
+    assert_eq!((sides[6], sides[70]), (old[6].sidemove, old[70].sidemove));
 }
 
+/// Files from before moves can name stretches of their curve. They play the same without the names.
 #[test]
-fn a_turn_meets_the_curve_without_a_corner() {
-    let doc = ops_doc();
-    let (edits, old) = (edits_of(&doc), inputs(&doc));
-    let turn = json!({"op": "turn", "from": 40, "to": 70, "rate": 1.5, "keys": {"A": "hold", "moveright": "release"}});
-    let rate = |line: &[TickInput], t: usize| wrap_degrees(line[t].yaw - line[t - 1].yaw);
-    let even = |line: &[TickInput]| (41..72).for_each(|t| assert!((rate(line, t) - rate(line, t - 1)).abs() < 0.35, "{t}"));
-
-    let (new, message) = try_op(&edits, turn.clone()).unwrap();
-    assert!(message.contains("left") && message.contains("joining the curve smoothly"), "{message}");
-    let new = play(&doc, &new);
-    (48..64).for_each(|t| near(rate(&new, t), 1.5, 5e-5));
-    near(rate(&new, 40), rate(&old, 40), 5e-5);
-    even(&new);
-    (0..41).for_each(|t| near(new[t].yaw, old[t].yaw, 5e-5));
-    assert!(new[40..71].iter().all(|t| t.buttons & (IN_MOVELEFT | IN_MOVERIGHT) == IN_MOVELEFT && t.sidemove == -400.0));
-    assert!(new[39].buttons & IN_MOVERIGHT != 0);
-    exact(&new[100..], &old[100..]); // "keep": later keys stay
-
-    let shifted = play(&doc, &op(&edits, with(&turn, json!({"after": "shift"}))));
-    near(wrap_degrees(shifted[110].yaw - old[110].yaw), wrap_degrees(shifted[70].yaw - old[70].yaw), 5e-5);
-    near(rate(&shifted, 71), rate(&old, 71), 5e-5);
-
-    let (smooth, message) = try_op(&edits, with(&turn, json!({"shape": "smooth"}))).unwrap();
-    assert!(message.contains("+45° in total"), "{message}");
-    let smooth = play(&doc, &smooth);
-    near(smooth[70].yaw, wrap_degrees(old[40].yaw + 45.0), 5e-5);
-    near(rate(&smooth, 40), rate(&old, 40), 5e-5);
-    even(&smooth);
-}
-
-#[test]
-fn a_turn_is_a_named_block_the_operations_carry_along() {
-    let block = |from: i64, to: i64| json!({"from": from, "to": to, "rate": -1.25, "shape": "smooth"});
-    let new = op(&edits_of(&ops_doc()), json!({"op": "turn", "from": 40, "to": 69, "rate": -1.25, "shape": "smooth"}));
-    same_json(&new["turns"], json!([block(40, 70)]));
-    for (change, turns) in [
-        (json!({"op": "insert", "at": 10, "count": 5}), json!([block(45, 75)])),
-        (json!({"op": "insert", "at": 40, "count": 5}), json!([block(45, 75)])),
-        (json!({"op": "insert", "at": 50, "count": 5}), json!([block(40, 50), block(55, 75)])),
-        (json!({"op": "insert", "at": 70, "count": 5}), json!([block(40, 70)])),
-        (json!({"op": "delete", "from": 60, "to": 80}), json!([block(40, 60)])),
-        (
-            json!({"op": "turn", "from": 60, "to": 79, "rate": 2, "shape": "linear"}),
-            json!([block(40, 60), {"from": 60, "to": 80, "rate": 2, "shape": "linear"}]),
-        ),
-        (json!({"op": "turn", "from": 30, "to": 49, "rate": 0, "shape": "auto"}), json!([block(50, 70)])),
-    ] {
-        same_json(&op(&new, change)["turns"], turns);
-    }
-    let doc = edited(&ops_doc(), &new);
-    same_json(&doc["turns"], json!([block(40, 70)]));
-    same_json(&normalized(&parse(&doc))["turns"], json!([block(40, 70)]));
-    assert_eq!(baked(&doc), baked(&without(&doc, "turns")), "only a name");
+fn turn_blocks_in_old_files_are_let_go() {
+    let old = with(&ops_doc(), json!({"turns": [{"from": 40, "to": 70, "rate": -1.25, "shape": "smooth"}]}));
+    assert_eq!(baked(&old), baked(&ops_doc()));
+    assert!(normalized(&parse(&old)).get("turns").is_none());
+    assert_eq!(edited(&old, &edits_of(&old)), edited(&ops_doc(), &edits_of(&ops_doc())));
 }
 
 // ---- A and D by hand, auto-strafe ----------------------------------------
@@ -330,17 +282,13 @@ fn keys_set_by_hand_are_kept_with_the_timeline() {
 #[test]
 fn auto_strafe_ranges_follow_the_operations() {
     let edits = edits_of(&ops_doc());
-    let turn = |fields: Value| with(&json!({"op": "turn", "from": 40, "to": 69, "rate": 0, "shape": "auto"}), fields);
-    let (auto, message) = try_op(&edits, turn(json!({"offset": 2, "keys": {"A": "hold", "D": "release"}}))).unwrap();
-    assert!(message.contains("auto-strafe"));
-    assert_eq!(auto["yaw"], edits["yaw"], "the curve stays as the fallback");
+    let auto = with(&edits, json!({"strafe": [{"from": 40, "to": 70, "offset": 2}]}));
     let range = |from: i64, to: i64| json!({"from": from, "to": to, "offset": 2});
-    same_json(&auto["strafe"], json!([range(40, 70)]));
     for (change, strafe) in [
         (json!({"op": "insert", "at": 10, "count": 5}), json!([range(45, 75)])),
         (json!({"op": "insert", "at": 45, "count": 4}), json!([range(40, 45), range(49, 74)])),
         (json!({"op": "delete", "from": 50, "to": 60}), json!([range(40, 60)])),
-        (json!({"op": "turn", "from": 50, "to": 59, "rate": 1.0}), json!([range(40, 50), range(60, 70)])),
+        (json!({"op": "yaw", "from": 50, "to": 60, "points": [[50, 0]], "hold": "D"}), json!([range(40, 50), range(60, 70)])),
     ] {
         same_json(&op(&auto, change)["strafe"], strafe);
     }
@@ -350,12 +298,16 @@ fn auto_strafe_ranges_follow_the_operations() {
     same_json(&doc["strafe"], json!([range(40, 70)]));
     assert!(edited(&doc, &json!({"strafe": []})).get("strafe").is_none());
 
-    let (straight, message) = try_op(&edits, turn(json!({"heading": 10.0, "swing": 4}))).unwrap();
-    assert!(message.contains("straight") && message.contains("swinging ±4°"), "{message}");
+    let strafe = |fields: Value| with(&json!({"op": "strafe", "from": 40, "to": 70, "heading": 10.0, "swing": 4}), fields);
+    let straight = op(&edits, strafe(json!({})));
+    assert_eq!(straight["yaw"], edits["yaw"], "the curve stays as the fallback");
     same_json(&straight["strafe"], json!([{"from": 40, "to": 70, "offset": 0, "heading": 10, "swing": 4}]));
-    let two = op(&straight, turn(json!({"from": 70, "to": 79, "heading": 20.0, "swing": 4})));
+    assert!(play(&ops_doc(), &straight)[40..70].iter().all(|t| t.sidemove == -400.0 && t.forwardmove == 0.0), "a side key held");
+    let two = op(&straight, strafe(json!({"from": 70, "to": 80, "heading": 20.0})));
     assert_eq!(two["strafe"].as_array().unwrap().len(), 2, "another heading stays apart");
-    why_not(&edits, turn(json!({"swing": 4})));
+    for wrong in [json!({"swing": 0}), json!({"heading": null}), json!({"to": 40}), json!({"to": 121})] {
+        why_not(&edits, strafe(wrong));
+    }
 }
 
 #[test]

@@ -49,7 +49,7 @@ keys are errors, so typos such as `"form"` instead of `"from"` are caught.
 | `strafe`   | no  | auto-strafe ranges (below) |
 | `autobhop` | no  | `true`: holding jump jumps again the moment you land (below). Default `false`. |
 | `camera_smoothing` | no | what replays look along: `"strafe"` (default), `"all"` or `"off"` (below). |
-| `turns`    | no  | the editor's curve turns, by name only (below); not baked |
+| `turns`    | no  | only in older files, ignored (below) |
 | `ad_by_hand` | no | the editor's ticks whose A and D were set by hand (below); not baked |
 
 ## settings
@@ -306,18 +306,8 @@ Written only when not the default (the editor's Settings, Camera).
 
 ## turns
 
-The curve turns the editor's Turn made, so it can show each as one block on the yaw row, open it in
-the Turn dialog again, or take it away. They only name a stretch: the yaw keyframes there are what
-plays, and nothing here is baked, so the run and its hash are the same with or without them.
-
-```json
-"turns": [ { "from": 140, "to": 181, "rate": -1.2, "shape": "linear" } ]
-```
-
-`to` is exclusive; `rate` is degrees per tick (positive turns left); `shape` is `linear` (constant
-speed) or `smooth` (ease in and out). Deleting ticks moves and cuts them as it does key ranges, and a
-new turn over part of one cuts it. Ticks inserted inside one (or inside an auto-strafe range) aren't
-part of it: it's split round them, and at its first tick they come before it.
+Older files can have it: names the editor gave to stretches of the yaw curve. It never played anything. It is ignored, and
+gone once the timeline is saved.
 
 ## ad_by_hand
 

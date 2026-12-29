@@ -95,16 +95,6 @@ pub struct StrafeRange {
     pub swing: Option<f64>,   // straight: keep a side until the direction is this many degrees past the heading
 }
 
-/// A turn the editor's Turn made as a curve. The yaw keyframes are what plays; this only names the stretch they
-/// make, so the editor can show it as one block, edit it again or remove it. Not baked.
-#[derive(Clone, Debug)]
-pub struct TurnBlock {
-    pub start: i64, // first tick (inclusive)
-    pub end: i64,   // first tick after it (exclusive)
-    pub rate: f64,  // degrees per tick, positive turns left
-    pub shape: String, // "linear" (constant speed) or "smooth" (ease in and out)
-}
-
 #[derive(Clone, Debug)]
 pub struct Timeline {
     pub name: String,
@@ -126,7 +116,6 @@ pub struct Timeline {
     /// what replays show (@view_yaw, camera.rs): "strafe" auto-strafe's yaw smoothed, "all" the whole run's, "off" the
     /// yaw played, zigzag and all
     pub camera_smoothing: String,
-    pub turns: Vec<TurnBlock>, // the editor's curve turns, by name only
     /// the editor's: ticks [from, to) whose A and D were set by hand (A and D following the yaw leave them)
     pub ad_by_hand: Vec<(i64, i64)>,
     pub warnings: Vec<String>,
@@ -621,36 +610,6 @@ fn parse_strafe(raw: &Value, length: i64) -> Res<Vec<StrafeRange>> {
     Ok(out)
 }
 
-/// The editor's turn blocks (see TurnBlock): sorted, each inside the timeline.
-fn parse_turns(raw: &Value, length: i64) -> Res<Vec<TurnBlock>> {
-    let list = match raw.as_array() {
-        Some(a) => a,
-        None => return err("turns: expected a list"),
-    };
-    let mut out: Vec<TurnBlock> = Vec::new();
-    for (i, r) in list.iter().enumerate() {
-        let ctx = format!("turns[{}]", i);
-        if is_comment(r) {
-            continue;
-        }
-        let all = ["from", "to", "rate", "shape"];
-        let d = fields(r, &ctx, &all, &all)?;
-        let start = int(&d["from"], &format!("{}.from", ctx))?;
-        let end = int(&d["to"], &format!("{}.to", ctx))?;
-        let rate = num(&d["rate"], &format!("{}.rate", ctx))?;
-        let shape = match d["shape"].as_str() {
-            Some(s) if s == "linear" || s == "smooth" => s.to_string(),
-            _ => return err(format!("{}.shape: expected 'linear' or 'smooth', got {}", ctx, py::repr_value(&d["shape"]))),
-        };
-        if !(0 <= start && start < end && end <= length) {
-            return err(format!("{}: [{}, {}) must be inside the timeline (0 .. {}); 'to' is exclusive", ctx, start, end, length));
-        }
-        out.push(TurnBlock { start, end, rate, shape });
-    }
-    out.sort_by_key(|b| b.start);
-    Ok(out)
-}
-
 /// The editor's ticks whose A and D were set by hand: [from, to) spans, sorted, each inside the timeline.
 fn parse_by_hand(raw: &Value, length: i64) -> Res<Vec<(i64, i64)>> {
     let list = match raw.as_array() {
@@ -794,7 +753,6 @@ pub fn parse_timeline(obj: &Value, path: Option<&Path>, start_search_dirs: &[Pat
         Some(p) => Some(parse_track(p, "view_pitch", length)?),
         None => None,
     };
-    let turns = parse_turns(d.get("turns").unwrap_or(&Value::Array(vec![])), length)?;
     let ad_by_hand = parse_by_hand(d.get("ad_by_hand").unwrap_or(&Value::Array(vec![])), length)?;
     let mut tl = Timeline {
         name,
@@ -811,7 +769,6 @@ pub fn parse_timeline(obj: &Value, path: Option<&Path>, start_search_dirs: &[Pat
         view_pitch,
         autobhop,
         camera_smoothing,
-        turns,
         ad_by_hand,
         warnings: Vec::new(),
     };

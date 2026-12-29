@@ -16,7 +16,7 @@ use serde_json::{Map, Value};
 use crate::bake::{bake_inputs, read_baked, BakedFile, TickInput};
 use crate::buttons;
 use crate::interp::{
-    joint_half, joint_rate, joint_slopes, key_slope, segment_slope, value_at, wrap_degrees, Interp, Key, INTERP_MODES, JOINT_PASSES,
+    joint_half, joint_slopes, key_slope, segment_slope, value_at, wrap_degrees, Interp, Key, INTERP_MODES, JOINT_PASSES,
 };
 use crate::py;
 use crate::timeline::{err, is_comment, parse_timeline, Res, Timeline, TlError};
@@ -233,42 +233,6 @@ fn tvalue(track: &[TK], tick: i64) -> Res<f64> {
         }
     }
     Ok(value_at(&keys, tick))
-}
-
-/// The slope (degrees per tick) the curve arrives at tick with (into) or leaves it with (not into). Flat before
-/// the first key and after the last.
-fn curve_slope(track: &[TK], tick: i64, into: bool) -> f64 {
-    let keys = interp_keys(track);
-    for i in 0..keys.len().saturating_sub(1) {
-        let (k0, k1) = (&track[i], &track[i + 1]);
-        let inside = if into { k0.tick < tick && tick <= k1.tick } else { k0.tick <= tick && tick < k1.tick };
-        if inside {
-            let span = (k1.tick - k0.tick) as f64;
-            return match k0.interp.as_str() {
-                "hold" => 0.0,
-                "linear" => (k1.value - k0.value) / span,
-                "smooth" => {
-                    let s = (tick - k0.tick) as f64 / span;
-                    (k1.value - k0.value) * 6.0 * s * (1.0 - s) / span
-                }
-                "joint" => joint_rate(&keys, i, tick),
-                _ => segment_slope(&keys, i, tick),
-            };
-        }
-    }
-    0.0
-}
-
-/// Interp of the segment going forward from tick ("linear" before the first key).
-fn segment_interp(track: &[TK], tick: i64) -> String {
-    let mut mode = "linear".to_string();
-    for k in track {
-        if k.tick > tick {
-            break;
-        }
-        mode = k.interp.clone();
-    }
-    mode
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -641,17 +605,6 @@ pub fn normalized(tl: &Timeline) -> Value {
     if tl.camera_smoothing != "strafe" {
         m.insert("camera_smoothing".into(), Value::String(tl.camera_smoothing.clone()));
     }
-    if !tl.turns.is_empty() {
-        let blocks = tl.turns.iter().map(|b| {
-            let mut o = Map::new();
-            o.insert("from".into(), ival(b.start));
-            o.insert("to".into(), ival(b.end));
-            o.insert("rate".into(), py::num(b.rate));
-            o.insert("shape".into(), Value::String(b.shape.clone()));
-            Value::Object(o)
-        });
-        m.insert("turns".into(), Value::Array(blocks.collect()));
-    }
     if !tl.ad_by_hand.is_empty() {
         let spans = tl.ad_by_hand.iter().map(|&(a, b)| {
             let mut o = Map::new();
@@ -828,30 +781,7 @@ pub fn apply_edits(doc: &Value, edits: &Value) -> Res<Value> {
             new.insert("strafe".into(), Value::Array(out));
         }
     }
-    if let Some(t) = edits.get("turns") {
-        // the editor's curve turns, by name
-        let mut rs = Vec::new();
-        if py_truthy(t) {
-            for r in list_of_objects(Some(t))? {
-                rs.push((to_int(need(r, "from")?)?, r));
-            }
-        }
-        rs.sort_by_key(|x| x.0);
-        let mut out = Vec::new();
-        for (from, r) in rs {
-            let mut entry = Map::new();
-            entry.insert("from".into(), ival(from));
-            entry.insert("to".into(), ival(to_int(need(r, "to")?)?));
-            entry.insert("rate".into(), py::num(to_float(need(r, "rate")?)?));
-            entry.insert("shape".into(), Value::String(to_str(need(r, "shape")?)));
-            out.push(Value::Object(entry));
-        }
-        if out.is_empty() {
-            new.shift_remove("turns");
-        } else {
-            new.insert("turns".into(), Value::Array(out));
-        }
-    }
+    new.shift_remove("turns"); // names an older editor gave to stretches of the curve; they never played anything
     if let Some(h) = edits.get("ad_by_hand") {
         // the editor's ticks whose A and D were set by hand: joined, inside the timeline
         let length = to_int(need(&new, "length")?)?;
@@ -901,7 +831,7 @@ fn py_truthy(v: &Value) -> bool {
 
 // --------------------------------------------------------------------------
 // tick operations on the editor's edits ({"length", "yaw", "pitch", "keys", "strafe", "view_pitch"}):
-// inserting and deleting ticks, changing the length, and generated turns.
+// inserting and deleting ticks, changing the length, and solved yaw and auto-strafe.
 // Keyframes after the edited ticks move by whole ticks with their values
 // unchanged, so from the next keyframe on the run bakes to the same inputs.
 
@@ -915,7 +845,6 @@ pub struct Edits {
     pub keys: Vec<Range>,
     pub strafe: Vec<Range>,
     pub view_pitch: Option<Vec<TK>>,
-    pub turns: Vec<Range>, // the editor's curve turns, by name
     pub ad_by_hand: Vec<Range>, // the editor's ticks whose A and D were set by hand
 }
 
@@ -941,15 +870,11 @@ impl Edits {
             Some(p) => Some(track_from(p)?),
             None => None,
         };
-        let turns = match d.get("turns") {
-            Some(s) if py_truthy(s) => list_of_objects(Some(s))?.into_iter().cloned().collect(),
-            _ => Vec::new(),
-        };
         let ad_by_hand = match d.get("ad_by_hand") {
             Some(s) if py_truthy(s) => list_of_objects(Some(s))?.into_iter().cloned().collect(),
             _ => Vec::new(),
         };
-        Ok(Edits { length, yaw, pitch, keys, strafe, view_pitch, turns, ad_by_hand })
+        Ok(Edits { length, yaw, pitch, keys, strafe, view_pitch, ad_by_hand })
     }
 
     pub fn to_json(&self) -> Value {
@@ -960,7 +885,6 @@ impl Edits {
         m.insert("keys".into(), Value::Array(self.keys.iter().cloned().map(Value::Object).collect()));
         m.insert("strafe".into(), Value::Array(self.strafe.iter().cloned().map(Value::Object).collect()));
         m.insert("view_pitch".into(), self.view_pitch.as_ref().map_or(Value::Null, |p| track_json(p)));
-        m.insert("turns".into(), Value::Array(self.turns.iter().cloned().map(Value::Object).collect()));
         m.insert("ad_by_hand".into(), Value::Array(self.ad_by_hand.iter().cloned().map(Value::Object).collect()));
         Value::Object(m)
     }
@@ -1180,7 +1104,7 @@ pub fn insert_ticks(edits: &Edits, at: i64, count: i64) -> Res<Edits> {
         }
         Ok(out)
     };
-    // auto-strafe and turns: the new ticks aren't part of one (one they're inside is split round them)
+    // auto-strafe: the new ticks aren't part of one (one they're inside is split round them)
     let blocks = |rs: &[Range]| -> Res<Vec<Range>> {
         let mut out = Vec::new();
         for r in rs {
@@ -1209,7 +1133,6 @@ pub fn insert_ticks(edits: &Edits, at: i64, count: i64) -> Res<Edits> {
             Some(p) => Some(track(p)?),
             None => None,
         },
-        turns: blocks(&edits.turns)?,
         ad_by_hand: ranges(&edits.ad_by_hand)?,
     })
 }
@@ -1265,7 +1188,6 @@ pub fn delete_ticks(edits: &Edits, start: i64, end: i64) -> Res<Edits> {
             Some(p) => Some(track(p)?),
             None => None,
         },
-        turns: ranges(&edits.turns)?,
         ad_by_hand: ranges(&edits.ad_by_hand)?,
     })
 }
@@ -1426,7 +1348,6 @@ pub fn splice_recording(
         keys: merge_ranges(&keys)?,
         strafe,
         view_pitch: new_view,
-        turns: cut_strafe(&edits.turns, at, length.max(rec.len() as i64)),
         ad_by_hand: cut_strafe(&edits.ad_by_hand, at, length.max(rec.len() as i64)),
     })
 }
@@ -1443,176 +1364,49 @@ pub fn set_length(edits: &Edits, new_length: i64) -> Res<Edits> {
     Ok(edits.clone())
 }
 
-/// A turn from tick first to tick last (both included) at rate degrees per tick
-/// (positive turns left), starting from the current yaw at first unless start_yaw
-/// is given. shape "linear" turns at a constant rate, "smooth" eases in and out
-/// over the same total, "auto" makes those ticks auto-strafe (offset degrees past
-/// the max-gain angle; with a heading, straight that way: the game also picks A or D
-/// each tick) and leaves the yaw keyframes as the fallback. keys maps key
-/// names to "hold", "release" or "keep" for ticks first..last. after: "keep" leaves
-/// later keyframes where they are, "shift" moves them by the change the turn made.
-#[allow(clippy::too_many_arguments)]
-const TURN_EASE: i64 = 8; // ticks at most a constant-speed turn eases in and out over, to meet the curve without a corner
+/// Hold `held` over ticks [first, end) and let the other movement keys go.
+fn hold_only(keys: &[Range], held: &str, first: i64, end: i64) -> Res<Vec<Range>> {
+    let mut out = keys.to_vec();
+    for key in ["forward", "back", "moveleft", "moveright"] {
+        out = cut(&out, key, first, end)?;
+    }
+    let mut r = Map::new();
+    r.insert("key".into(), Value::String(held.into()));
+    r.insert("from".into(), ival(first));
+    r.insert("to".into(), ival(end));
+    out.push(r);
+    merge_ranges(&out)
+}
 
-pub fn make_turn(
-    edits: &Edits,
-    first: i64,
-    last: i64,
-    rate: f64,
-    shape: &Value,
-    keys: Option<&Map<String, Value>>,
-    after: &Value,
-    start_yaw: Option<f64>,
-    offset: f64,
-    heading: Option<f64>,
-    swing: Option<f64>,
-) -> Res<Edits> {
-    let length = edits.length;
-    if !(0 <= first && first < last && last <= length - 1) {
-        return err(format!("turn: needs 0 <= from < to <= {}", length - 1));
+/// Auto-strafe ticks [first, end) towards a heading, swinging that many degrees to each side of it (None: a tick or two).
+/// The game picks A or D each tick; the yaw keyframes stay, as what plays without it.
+pub fn strafe_towards(edits: &Edits, first: i64, end: i64, heading: f64, swing: Option<f64>) -> Res<Edits> {
+    if !(0 <= first && first < end && end <= edits.length) {
+        return err(format!("strafe: needs 0 <= from < to <= {}", edits.length));
     }
-    let shape_s = shape.as_str().unwrap_or("");
-    if !["linear", "smooth", "auto"].contains(&shape_s) {
-        return err(format!("turn: shape must be linear, smooth or auto, got {}", py::repr_value(shape)));
+    if !heading.is_finite() {
+        return err("strafe: heading must be a number");
     }
-    if !(-90.0..=90.0).contains(&offset) {
-        return err("turn: offset must be between -90 and 90 degrees");
-    }
-    let after_s = after.as_str().unwrap_or("");
-    if after_s != "keep" && after_s != "shift" {
-        return err(format!("turn: after must be keep or shift, got {}", py::repr_value(after)));
-    }
-    if !rate.is_finite() {
-        return err("turn: rate must be a number");
-    }
-    let yaw = &edits.yaw;
+    let mut r = Map::new();
+    r.insert("from".into(), ival(first));
+    r.insert("to".into(), ival(end));
+    r.insert("offset".into(), ival(0));
+    r.insert("heading".into(), py::num(heading));
     if let Some(s) = swing {
-        if heading.is_none() || !(0.0 < s && s <= 90.0) {
-            return err("turn: a swing is for straight auto-strafe, more than 0 and at most 90 degrees");
+        if !(0.0 < s && s <= 90.0) {
+            return err("strafe: a swing is more than 0 and at most 90 degrees");
         }
+        r.insert("swing".into(), py::num(s));
     }
-    let mut strafe = cut_strafe(&edits.strafe, first, last + 1);
-    let mut turns = cut_strafe(&edits.turns, first, last + 1);
-    let out: Vec<TK>;
-    if shape_s == "auto" {
-        out = yaw.clone();
-        let mut r = Map::new();
-        r.insert("from".into(), ival(first));
-        r.insert("to".into(), ival(last + 1));
-        r.insert("offset".into(), py::num(offset));
-        if let Some(h) = heading {
-            r.insert("heading".into(), py::num(h));
-        }
-        if let Some(s) = swing {
-            r.insert("swing".into(), py::num(s));
-        }
-        strafe.push(r);
-        strafe = merge_strafe(&strafe)?;
-    } else {
-        let y0 = match start_yaw {
-            Some(y) => y,
-            None => tvalue(yaw, first)?,
-        };
-        // the curve's slopes where the turn meets it
-        let (s0, s1) = (curve_slope(yaw, first, true), curve_slope(yaw, last, false));
-        let span = last - first;
-        let sloped = |tick: i64, value: f64, slope: f64| TK { slope: Some(slope), ..TK::new(tick, value, "cubic") };
-        let mut turn = vec![sloped(first, y0, s0)];
-        let r = if shape_s == "linear" { TURN_EASE.min(span / 4) } else { 0 };
-        let y1 = if r > 0 {
-            // ease into the rate, turn at it, ease out (a cubic whose slopes average the secant is a parabola)
-            let ya = y0 + r as f64 * (s0 + rate) / 2.0;
-            let yb = ya + rate * (span - 2 * r) as f64;
-            turn.push(sloped(first + r, ya, rate));
-            turn.push(sloped(last - r, yb, rate));
-            yb + r as f64 * (rate + s1) / 2.0
-        } else {
-            y0 + rate * span as f64
-        };
-        let delta = y1 - tvalue(yaw, last)?;
-        let mut pinned = pin(yaw, Some(first), Side::Before, yaw)?; // the curve before the turn stays as it was
-        if let Some(cut) = pinned.iter().find(|k| k.tick == first) {
-            if cut.joint.map_or(false, |j| j != 0.0) {
-                // a joint kept there: the turn starts at it, leaving with the rate the joint has
-                let mut t0 = TK::new(first, y0, "cubic");
-                t0.slope = cut.slope;
-                t0.joint = cut.joint;
-                t0.joint_int = cut.joint_int;
-                turn[0] = t0;
-            }
-        }
-        let shift = after_s == "shift";
-        if shift {
-            pinned = pin(&pinned, Some(last), Side::After, yaw)?; // and after it, moved by delta
-        }
-        let end_interp = segment_interp(&pinned, last);
-        let kept = pinned.iter().find(|k| k.tick == last).map(|k| (k.slope, k.joint, k.joint_int));
-        let mut o: Vec<TK> = pinned
-            .into_iter()
-            .filter(|k| !(first <= k.tick && k.tick <= last))
-            .map(|k| if shift && k.tick > last { k.with_value(k.tick, Some(k.value + delta)) } else { k })
-            .collect();
-        if !shift {
-            // the curve on to the next key leaves with the slope it had; that key keeps its own
-            if let Some(nxt) = o.iter_mut().find(|k| k.tick > last) {
-                if nxt.slope.is_none() && nxt.interp != "joint" {
-                    // (a joint line leaving: the cubic takes its slope)
-                    nxt.slope = Some(curve_slope(yaw, nxt.tick, false));
-                }
-            }
-            o.extend(turn);
-            o.push(sloped(last, y1, s1));
-        } else {
-            // the curve after is the one it was, moved: the turn arrives with its slope
-            o.extend(turn);
-            let mut end = TK::new(last, y1, &end_interp);
-            if end_interp == "cubic" {
-                end.slope = Some(s1);
-            } else if end_interp == "joint" {
-                if let Some((s, j, ji)) = kept {
-                    end.slope = s;
-                    end.joint = j;
-                    end.joint_int = ji;
-                }
-            }
-            o.push(end);
-        }
-        out = o;
-        let mut block = Map::new();
-        block.insert("from".into(), ival(first));
-        block.insert("to".into(), ival(last + 1));
-        block.insert("rate".into(), py::num(rate));
-        block.insert("shape".into(), Value::String(shape_s.to_string()));
-        turns.push(block);
-        turns.sort_by(|a, b| cmp_raw(&a["from"], &b["from"]));
-    }
-    let mut ranges: Vec<Range> = edits.keys.clone();
-    if let Some(keys) = keys {
-        for (key, action) in keys {
-            let a = action.as_str().unwrap_or("");
-            if a == "keep" {
-                continue;
-            }
-            if a != "hold" && a != "release" {
-                return err(format!("turn: key action must be hold, release or keep, got {}", py::repr_value(action)));
-            }
-            let ck = canon(&Value::String(key.clone()))?;
-            ranges = cut(&ranges, &ck, first, last + 1)?;
-            if a == "hold" {
-                let mut r = Map::new();
-                r.insert("key".into(), Value::String(ck));
-                r.insert("from".into(), ival(first));
-                r.insert("to".into(), ival(last + 1));
-                ranges.push(r);
-            }
-        }
-    }
-    Ok(Edits { yaw: sorted_track(out), keys: merge_ranges(&ranges)?, strafe, turns, ..edits.clone() })
+    let mut strafe = cut_strafe(&edits.strafe, first, end);
+    strafe.push(r);
+    Ok(Edits { strafe: merge_strafe(&strafe)?, keys: hold_only(&edits.keys, "moveleft", first, end)?, ..edits.clone() })
 }
 
 /// The yaw over ticks first..last - 1 through points ([tick, yaw], straight in between, the first at first). The yaw
-/// before first and from last on stays as it was. Turn blocks there are cut; auto-strafe there isn't allowed.
-pub fn set_yaw(edits: &Edits, first: i64, last: i64, points: &[(i64, f64)]) -> Res<Edits> {
+/// before first and from last on stays as it was. With a key to hold, it's held on all of them, the other movement keys
+/// are let go and auto-strafe there ends; without one, auto-strafe there isn't allowed.
+pub fn set_yaw(edits: &Edits, first: i64, last: i64, points: &[(i64, f64)], hold: Option<&str>) -> Res<Edits> {
     if !(0 <= first && first < last && last <= edits.length - 1) {
         return err(format!("yaw: needs 0 <= from < to <= {}", edits.length - 1));
     }
@@ -1623,7 +1417,11 @@ pub fn set_yaw(edits: &Edits, first: i64, last: i64, points: &[(i64, f64)]) -> R
     if !points.iter().all(|p| p.1.is_finite()) {
         return err("yaw: a point isn't a number");
     }
-    for r in &edits.strafe {
+    let (keys, strafe) = match hold {
+        Some(key) => (hold_only(&edits.keys, &canon(&Value::String(key.into()))?, first, last)?, cut_strafe(&edits.strafe, first, last)),
+        None => (edits.keys.clone(), edits.strafe.clone()),
+    };
+    for r in &strafe {
         if to_int(&r["from"])? < last && to_int(&r["to"])? > first {
             return err("yaw: auto-strafe aims these ticks");
         }
@@ -1635,7 +1433,7 @@ pub fn set_yaw(edits: &Edits, first: i64, last: i64, points: &[(i64, f64)]) -> R
     }
     let mut out: Vec<TK> = pinned.into_iter().filter(|k| !(first <= k.tick && k.tick < last)).collect();
     out.extend(points.iter().map(|&(t, v)| TK::new(t, v, "linear")));
-    Ok(Edits { yaw: sorted_track(out), turns: cut_strafe(&edits.turns, first, last), ..edits.clone() })
+    Ok(Edits { yaw: sorted_track(out), keys, strafe, ..edits.clone() })
 }
 
 /// Run one editor operation; returns the new edits and a short description.
@@ -1671,75 +1469,17 @@ pub fn apply_op(edits: &Edits, op: &Map<String, Value>) -> Res<(Edits, String)> 
             if !(0 <= cut && cut < b - a) {
                 return err("yaw: can't cut that many ticks");
             }
-            let mut new = set_yaw(edits, a, b, &points)?;
+            let hold = opt(op, "hold").map(to_str);
+            let mut new = set_yaw(edits, a, b, &points, hold.as_deref())?;
             if cut > 0 {
                 new = delete_ticks(&new, b - cut, b)?;
             }
             Ok((new, format!("yaw of ticks {}..{} set", a, b - 1)))
         }
-        Some("turn") => {
+        Some("strafe") => {
             let (a, b) = (to_int(need(op, "from")?)?, to_int(need(op, "to")?)?);
-            let rate = to_float(need(op, "rate")?)?;
-            let start = opt(op, "start_yaw");
-            let shape = op.get("shape").cloned().unwrap_or_else(|| Value::String("linear".into()));
-            let offset = match op.get("offset") {
-                Some(v) if py_truthy(v) => to_float(v)?,
-                _ => 0.0,
-            };
-            let keys = match opt(op, "keys") {
-                Some(k) => Some(obj(k, "keys")?),
-                None => None,
-            };
-            let after = op.get("after").cloned().unwrap_or_else(|| Value::String("keep".into()));
-            let start = match start {
-                Some(s) => Some(to_float(s)?),
-                None => None,
-            };
-            let heading = match opt(op, "heading") {
-                Some(h) => {
-                    let h = to_float(h)?;
-                    if !h.is_finite() {
-                        return err("turn: heading must be a number");
-                    }
-                    Some(h)
-                }
-                None => None,
-            };
-            let swing = match opt(op, "swing") {
-                Some(s) => Some(to_float(s)?),
-                None => None,
-            };
-            let new = make_turn(edits, a, b, rate, &shape, keys, &after, start, offset, heading, swing)?;
-            if shape.as_str() == Some("auto") {
-                let straight = heading.map(|h| format!(" straight at {}°", py::g(h))).unwrap_or_default()
-                    + &swing.map(|s| format!(", swinging ±{}°", py::g(s))).unwrap_or_default();
-                let past = if offset != 0.0 { format!(", {}° past the max-gain angle", py::g_signed(offset)) } else { String::new() };
-                let how = if heading.is_some() {
-                    "the game picks A or D and aims from the real velocity"
-                } else {
-                    "the game aims from the real velocity"
-                };
-                return Ok((new, format!("auto-strafe ticks {}..{}{}{}: {}", a, b, straight, past, how)));
-            }
-            let side = if rate > 0.0 {
-                "left"
-            } else if rate < 0.0 {
-                "right"
-            } else {
-                "no turn"
-            };
-            let total = tvalue(&new.yaw, b)? - tvalue(&new.yaw, a)?;
-            Ok((
-                new,
-                format!(
-                    "turn {} ticks {}..{}: {}°/tick, {}° in total, joining the curve smoothly",
-                    side,
-                    a,
-                    b,
-                    py::g(rate.abs()),
-                    py::g_signed(total)
-                ),
-            ))
+            let new = strafe_towards(edits, a, b, to_float(need(op, "heading")?)?, opt(op, "swing").map(to_float).transpose()?)?;
+            Ok((new, format!("auto-strafe on ticks {}..{}", a, b - 1)))
         }
         _ => err(format!("unknown operation {}", py::repr_value(&kind))),
     }

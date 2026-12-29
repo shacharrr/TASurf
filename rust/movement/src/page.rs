@@ -6,10 +6,10 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use crate::math::{add, length, Vec3};
+use crate::math::{add, length, speed2d, Vec3};
 use crate::path::{Path, Tick};
 use crate::player::{Command, Event, Player, Settings};
-use crate::solve::{apart, between, play_yaw, yaw_back, Gate, Problem};
+use crate::solve::{apart, between, play_yaw, turn_by, turn_of, yaw_back, Gate, Problem};
 use crate::strafe::{Before, Input, Strafe};
 use crate::world::World;
 
@@ -302,5 +302,23 @@ pub extern "C" fn rejoin(path: u32, k: usize, from: usize, to: usize, back_to: u
         let away = |player: &Player| length(add(player.pos, goal.pos, -1.0));
         p.out.extend([away(&end), away(&new)]);
         p.give_keys(from, line.len(), &knots)
+    })
+}
+
+/// Yaw keys that turn ticks `from..to` of the timeline by `turn` degrees (left positive), with A (or D, to the right)
+/// held at `move_speed` on all of them. The state before `from` comes from the path, as for `improve`. `out`: the speed
+/// the ticks end with now, and the speed they then would, and the turn to that side that gains the most, then the yaw
+/// keys (tick, yaw). Returns how many keys; 0 when they can't turn that far or something is in the way.
+#[no_mangle]
+pub extern "C" fn turn(path: u32, k: usize, from: usize, to: usize, move_speed: f64, turn: f64) -> usize {
+    page(|p| {
+        p.out.clear();
+        let (Some(world), path) = (&p.world, &p.paths[&path]) else { return 0 };
+        let Some(Stretch { start, end, line }) = p.stretch(world, path, k, from, to) else { return 0 };
+        let buttons: Vec<i32> = line.iter().map(|c| c.buttons).collect();
+        let most = turn_of(world, &path.set, &start, &buttons, move_speed, line.len(), turn.signum());
+        let found = turn_by(world, &path.set, &start, &line, move_speed, KEYS_APART, turn);
+        p.out.extend([speed2d(end.vel), found.as_ref().map_or(f64::NAN, |f| speed2d(f.end.vel)), most]);
+        found.map_or(0, |f| p.give_keys(from, line.len(), &f.knots))
     })
 }
