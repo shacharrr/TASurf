@@ -99,6 +99,7 @@ test("a turn ends going the way it was asked to, with one key held", async () =>
     const to = from + 30, r = sim.turn(from, to, degrees);
     assert.equal(r.error, undefined, `tick ${from}`);
     const timeline = timelineOf(run);  // as the editor writes it
+    assert.ok(Math.abs(r.points[0][1] - timeline.yaw[from]) <= 180, `tick ${from}: no whole turns from the yaw there before`);
     r.points.forEach(([t, yaw], i) => {
       const [next, there] = r.points[i + 1] || [t + 1, yaw];
       for (let k = t; k < next; k++) timeline.yaw[k] = yaw + (there - yaw) * (k - t) / (next - t);

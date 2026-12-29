@@ -317,7 +317,12 @@ pub extern "C" fn turn(path: u32, k: usize, from: usize, to: usize, move_speed: 
         let Some(Stretch { start, end, line }) = p.stretch(world, path, k, from, to) else { return 0 };
         let buttons: Vec<i32> = line.iter().map(|c| c.buttons).collect();
         let most = turn_of(world, &path.set, &start, &buttons, move_speed, line.len(), turn.signum());
-        let found = turn_by(world, &path.set, &start, &line, move_speed, KEYS_APART, turn);
+        let mut found = turn_by(world, &path.set, &start, &line, move_speed, KEYS_APART, turn);
+        if let Some(found) = &mut found {
+            // no whole turns away from the yaw there now: the timeline's yaw is unwrapped
+            let round = 360.0 * ((line[0].yaw - found.knots[0]) / 360.0).round();
+            found.knots.iter_mut().for_each(|yaw| *yaw += round);
+        }
         p.out.extend([speed2d(end.vel), found.as_ref().map_or(f64::NAN, |f| speed2d(f.end.vel)), most]);
         found.map_or(0, |f| p.give_keys(from, line.len(), &f.knots))
     })
