@@ -1,5 +1,5 @@
 //! Find a map's materials and textures the way the game does, for the 3D view's
-//! textured look (tasurf/gamefiles.py, byte for byte).
+//! textured look (the game's search order: docs/design.md, 3D view).
 //!
 //! The game looks for a file first in the map's own pakfile (a zip inside the .bsp),
 //! then along the search paths of CS:S's gameinfo.txt, in its order: cstrike/custom/*
@@ -32,7 +32,7 @@ fn u32_at(b: &[u8], o: usize) -> u32 {
     u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]])
 }
 
-/// data[a:b] with Python's clamping.
+/// data[a:b], cut to what there is.
 fn slice(data: &[u8], a: usize, b: usize) -> &[u8] {
     let (a, b) = (a.min(data.len()), b.min(data.len()));
     if a < b {
@@ -96,7 +96,7 @@ impl Vpk {
         let head = if version == 1 { 12 } else { 28 };
         let mut entries = HashMap::new();
         let mut pos = head;
-        // None: a broken directory (the whole archive is then left out, as Python does)
+        // None: a broken directory (the whole archive is then left out)
         let parsed = (|| -> Option<()> {
             let cstr = |pos: &mut usize| -> Option<Vec<u8>> {
                 let end = *pos + d.get(*pos..)?.iter().position(|&c| c == 0)?;
@@ -158,7 +158,7 @@ impl Vpk {
                 data.extend_from_slice(slice(&self.tree, a, a + length as usize));
             } else {
                 let name: Vec<char> = self.path.file_name()?.to_string_lossy().chars().collect();
-                let cut = if name.ends_with(&['_', 'd', 'i', 'r', '.', 'v', 'p', 'k']) { 8 } else { 4 }; // as Python slices
+                let cut = if name.ends_with(&['_', 'd', 'i', 'r', '.', 'v', 'p', 'k']) { 8 } else { 4 };
                 let base: String = name[..name.len().saturating_sub(cut)].iter().collect();
                 let mut f = std::fs::File::open(self.path.with_file_name(format!("{}_{:03}.vpk", base, archive))).ok()?;
                 f.seek(SeekFrom::Start(offset as u64)).ok()?;
@@ -219,7 +219,7 @@ fn zip_read(pak: &[u8], entry: (u16, usize, usize, usize)) -> Option<Vec<u8>> {
         if u16_at(raw, 2) != 5 {
             return None;
         }
-        // of a known size: lzma-rs stops there, so an end marker after it is ignored (as Python does)
+        // of a known size: lzma-rs stops there, so an end marker after it is ignored
         let mut alone = raw[4..9].to_vec();
         alone.extend_from_slice(&(size as u64).to_le_bytes());
         alone.extend_from_slice(&raw[9..]);

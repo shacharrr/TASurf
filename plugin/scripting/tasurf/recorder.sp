@@ -241,10 +241,7 @@ void Recording_Finish(const char[] status)
 	if (saved)
 	{
 		TAS_Print(client, "saved and loaded %s: tas_run replays your inputs and compares the replay with this recording", g_BakedPath);
-		if (g_cvBot.BoolValue)
-		{
-			TAS_Print(client, "  the replay bot plays it; tas_mode edit takes you back to noclip, tas_record records again");
-		}
+		TAS_Print(client, "  the replay bot plays it; tas_mode edit takes you back to noclip, tas_record records again");
 		TAS_Chat(client, "recording saved as %s; tas_run replays it", g_BakedName);
 	}
 	else
@@ -340,7 +337,7 @@ void Recording_TickLine(int i, char[] line, int maxlen)
 }
 
 // Baked file from the recorded inputs. @hash is FNV-1a 32 over the same lines
-// the baker's SHA-256 covers (see fnv1a32_hash in tasurf/bake.py).
+// the baker's SHA-256 covers (see fnv1a32_hash in rust/src/bake.rs).
 bool Recording_WriteBaked(const char[] path, char[] hash, int hashlen)
 {
 	ArrayList head = new ArrayList(ByteCountToCells(256));

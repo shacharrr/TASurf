@@ -56,8 +56,6 @@ enum struct TickInput
 	float strafeHeading;  // world yaw, degrees
 	float strafeSwing;    // straight, 0: perfect (the side towards the heading each tick); more: keep a side until
 	                      // the direction is that many degrees past the heading (fewer, smoother sweeps)
-	bool strafeSmooth;    // with a swing and a gain: turn smoothly (AutoStrafe_Smooth)
-	float strafeClose;    // ... this close to perfect, 0 to 1, from the gain kept (about 1 - (1 - close)^2 / 4)
 	float viewPitch;      // what replays show (g_HasViewPitch); the movement uses pitch
 	bool hasViewYaw;      // replays show viewYaw (auto-strafe's camera, @view_yaw); the movement uses the yaw played
 	float viewYaw;
@@ -105,8 +103,6 @@ ConVar g_cvRecordLeadIn;
 ConVar g_cvViewFollow;
 ConVar g_cvDrawGhost;
 ConVar g_cvPreviewTimescale;
-ConVar g_cvPreviewLockView;
-ConVar g_cvBot;
 ConVar g_cvDrawBox;
 ConVar g_cvSessionCfg;
 ConVar g_cvBotName;
@@ -116,11 +112,8 @@ char g_LogPath[PLATFORM_MAX_PATH];
 bool g_Preview;  // the run in progress is a fast preview (preview.sp)
 int g_LastButtons;  // the buttons the run's last tick played (after auto bhop and a straight range's A or D)
 float g_LastSidemove;  // and its sidemove (a straight range's swing keeps that side); 0 before the first tick
-float g_PendingStartYaw;  // the velocity's direction as this tick starts (degrees)...
-float g_PrevStartYaw;     // ... and as the run's last tick started (a smooth swing goes on from how it turned)
-bool g_HavePrevStartYaw;
 
-// What the human player is doing (mode.sp). Edit mode needs the replay bot (tas_bot 1).
+// What the human player is doing (mode.sp).
 enum
 {
 	Mode_Edit = 0,    // noclip, no weapons, no damage; runs and previews play on the replay bot

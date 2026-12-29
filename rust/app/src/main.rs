@@ -2,9 +2,9 @@
 //! Linux. The Rust back end (the same one `tasurf editor` runs) serves the editor
 //! page on 127.0.0.1 inside this process, and the window shows it. The page is the
 //! same file a browser gets (tasurf/editor_static/index.html); the app needs no
-//! Python and no browser.
+//! browser.
 //!
-//! It opens on the Setup page (rust/src/launch.rs behind it): where the game, SVR
+//! It opens on the start screen (rust/src/launch.rs behind it): where the game, SVR
 //! and the project are, which map and window size, and Launch (the game through SVR);
 //! then Edit and Export.
 //!
@@ -46,7 +46,7 @@ const CLOSE_SCRIPT: &str = r#"(() => {
 static EDITOR_LOADED: AtomicBool = AtomicBool::new(false);
 
 /// The page's own background (--bg in index.html): the window shows it before the page draws, not white.
-const BACKGROUND: Color = Color(0x14, 0x16, 0x1a, 0xff);
+const BACKGROUND: Color = Color(0x16, 0x16, 0x16, 0xff);
 
 /// Tells the page it's in the app, not a browser: it then keeps the browser's right-click menu, the mouse's back
 /// and forward buttons and file drops to itself (index.html, TASURF_APP).
@@ -127,7 +127,7 @@ fn page_url(port: u16, page: &str, fragment: &str) -> Url {
     url.parse().expect("a local address")
 }
 
-/// The window: the page opens on Setup, or on Edit with a timeline (the fragment). It stays hidden until the
+/// The window: the page opens on the start screen, or on the editor with a timeline (the fragment). It stays hidden until the
 /// page has loaded (its splash then shows at once), or for a few seconds at most.
 fn open_editor(app: &tauri::App, port: u16, fragment: &str) -> tauri::Result<()> {
     let handle = app.handle().clone();

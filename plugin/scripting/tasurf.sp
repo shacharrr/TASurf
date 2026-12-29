@@ -1,7 +1,7 @@
 // TASurf: offline TAS input playback for CS:S surf.
 //
-// Loads a baked per-tick input file, resets the player it plays on (the replay
-// bot, or with tas_bot 0 you) to its start state, feeds one input per user
+// Loads a baked per-tick input file, resets the replay bot
+// (or, recording from a tick, you) to its start state, feeds one input per user
 // command through OnPlayerRunCmd, and records the engine's resulting state
 // every tick to a CSV. During a run, movement comes from the inputs alone:
 // position and velocity are written only by the reset (Start_Apply), and only
@@ -15,7 +15,7 @@
 #pragma semicolon 1
 #pragma newdecls required
 
-#define TAS_VERSION "0.16.0"
+#define TAS_VERSION "0.17.0"
 
 public Plugin myinfo =
 {
@@ -55,6 +55,7 @@ int g_BatchDiverged;
 #include "tasurf/recorder.sp"
 #include "tasurf/mode.sp"
 #include "tasurf/bot.sp"
+#include "tasurf/botmove.sp"
 #include "tasurf/remote.sp"
 #include "tasurf/preview.sp"
 #include "tasurf/render.sp"
@@ -95,17 +96,12 @@ public void OnPluginStart()
 	g_cvRecordLeadIn = CreateConVar("tas_record_lead_in", "2.0",
 		"Recording from a tick: seconds before your turn that the replay slows to normal speed, with a countdown.", _, true, 0.0, true, 30.0);
 	g_cvViewFollow = CreateConVar("tas_view_follow", "1",
-		"During tas_run, turn your camera with the replayed yaw/pitch every tick (view angles only; cosmetic).",
+		"Recording from a tick: turn your camera with the replayed yaw/pitch until your turn (view angles only; cosmetic).",
 		_, true, 0.0, true, 1.0);
 	g_cvDrawGhost = CreateConVar("tas_draw_ghost", "1",
 		"Also draw the previous run of the same timeline, thin and grey, for comparison.", _, true, 0.0, true, 1.0);
 	g_cvPreviewTimescale = CreateConVar("tas_preview_timescale", "20",
 		"host_timescale used while a preview plays (how many times faster than real time).", _, true, 1.0, true, 50.0);
-	g_cvPreviewLockView = CreateConVar("tas_preview_lock_view", "1",
-		"With tas_bot 0: keep your view where you were standing while a preview plays on you (rendering only).", _, true, 0.0, true, 1.0);
-	g_cvBot = CreateConVar("tas_bot", "1",
-		"1: runs and previews play on a replay bot, and you edit in noclip (tas_mode). 0: they play on you, as a normal player.",
-		_, true, 0.0, true, 1.0);
 	g_cvBotName = CreateConVar("tas_bot_name", "TAS", "Name of the replay bot.");
 	g_cvDrawBox = CreateConVar("tas_draw_box", "1",
 		"Draw the player's collision box (standing or ducked) at the tick selected in the editor.", _, true, 0.0, true, 1.0);
@@ -116,7 +112,6 @@ public void OnPluginStart()
 	AutoBhop_Init();
 	FallDamage_Init();
 	AutoExecConfig(true, "tasurf");
-	g_cvBot.AddChangeHook(OnBotConVarChanged);
 
 	RegConsoleCmd("tas_help", Cmd_Help, "List TASurf commands");
 	RegConsoleCmd("tas_setstart", Cmd_SetStart, "tas_setstart [name] [still] - save your current state as a start state");
@@ -142,6 +137,7 @@ public void OnPluginStart()
 			FallDamage_OnClientPutInServer(i);
 		}
 	}
+	BotMove_Init();  // last: if SourceMod refuses its gamedata, everything else already works
 }
 
 public void OnMapStart()
@@ -216,7 +212,7 @@ public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast
 // --------------------------------------------------------------------------
 // playback
 
-// runner: who the run plays on (the replay bot, or you). viewer: who gets the messages.
+// runner: who the run plays on (the replay bot, or you while you record). viewer: who gets the messages.
 bool Run_CheckReady(int runner, int viewer)
 {
 	if (runner <= 0 || !IsClientInGame(runner))
@@ -301,6 +297,7 @@ void Run_Begin(int client, int viewer)
 	g_RunSettings.Clear();
 	Settings_Snapshot(g_RunSettings);
 	g_RunState = Run_Settling;
+	Mode_RunStarts();
 	char on[64];
 	if (client != viewer)
 	{
@@ -373,7 +370,6 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
 			Start_Apply(client, g_Start, false);  // the last write of position/velocity
 			g_LastButtons = 0;
 			g_LastSidemove = 0.0;  // no tick before the first
-			g_HavePrevStartYaw = false;
 			if (g_StartCmdNum < 0)
 			{
 				g_StartCmdNum = cmdnum;
@@ -401,23 +397,8 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
 			angles[0] = ti.pitch;
 			angles[1] = ti.yaw;
 			angles[2] = 0.0;
-			float autoYaw, side, smoothFwd, smoothSide, smoothYaw;
-			float startVel[3];
-			GetEntPropVector(client, Prop_Data, "m_vecAbsVelocity", startVel);
-			g_PendingStartYaw = RadToDeg(Atan2(startVel[1], startVel[0]));  // where it's going as this tick starts
-			bool smoothed = ti.strafe && AutoStrafe_Smooth(client, ti, smoothFwd, smoothSide, smoothYaw);
-			if (smoothed)
-			{
-				// a smooth swing: the keys are the wish direction (some W, and A or D), the view along the velocity
-				ti.forwardmove = smoothFwd;
-				ti.sidemove = smoothSide;
-				vel[0] = smoothFwd;
-				vel[1] = smoothSide;
-				buttons = (buttons & ~(IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT))
-					| (smoothFwd > 0.0 ? IN_FORWARD : 0) | (smoothSide < 0.0 ? IN_MOVELEFT : IN_MOVERIGHT);
-				angles[1] = smoothYaw;
-			}
-			else if (ti.strafe && AutoStrafe_Side(client, ti, side))
+			float autoYaw, side;
+			if (ti.strafe && AutoStrafe_Side(client, ti, side))
 			{
 				// straight: A or D, whichever steers towards the heading (the keys' bits follow, as a client's would)
 				ti.sidemove = side;
@@ -428,21 +409,21 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
 			{
 				ti.buttons = buttons;  // the timeline's auto bhop: jump let go in the air
 			}
-			if (!smoothed && ti.strafe && AutoStrafe_Yaw(client, g_RunTick, ti, autoYaw))
+			if (ti.strafe && AutoStrafe_Yaw(client, g_RunTick, ti, autoYaw))
 			{
 				angles[1] = autoYaw;  // auto-strafe: aimed from the velocity the engine has now
 			}
 			// what replays show: auto-strafe's camera (@view_yaw: the yaw a run of these inputs played,
-			// smoothed, see camera.py); not while recording, so you take over from the yaw played
+			// smoothed, see rust/src/camera.rs); not while recording, so you take over from the yaw played
 			float camYaw = ti.hasViewYaw && !g_Recording ? ti.viewYaw : angles[1];
-			// Turn the view with the replay: your camera when the run plays on you, and always the
+			// Turn the view with the replay: your camera while a recording from a tick plays you there, and always the
 			// replay bot's eyes (what spectators, a render's first person view and its player model
 			// show; the bot's own code otherwise holds its view angles where its AI left them, even
 			// with bot_stop). Movement uses the command's angles set above; this only snaps the eye
 			// angles (TeleportEntity with angles only: no position, no velocity, no trigger touches).
 			// Run comparisons show it changes nothing. Previews too, so they stay the same as runs.
 			bool bot = client == Bot_Get();
-			if (bot || (g_cvViewFollow.BoolValue && !g_Preview && client == g_RunViewer))
+			if (bot || g_cvViewFollow.BoolValue)
 			{
 				float view[3];
 				view[0] = g_HasViewPitch ? ti.viewPitch : ti.pitch;
@@ -488,8 +469,6 @@ public void OnPlayerRunCmdPost(int client, int buttons, int impulse, const float
 	}
 	g_LastButtons = buttons;  // as played (auto-strafe's jump check on the next tick)
 	g_LastSidemove = vel[1];  // and the side (a straight range's swing keeps it)
-	g_PrevStartYaw = g_PendingStartYaw;  // and where it was going as it started (a smooth swing's turn rate)
-	g_HavePrevStartYaw = true;
 	Record_Capture(client, buttons, vel, angles);
 	Draw_NoteHull(client);
 	ViewPitch_Show(client, g_RunTick);
@@ -980,7 +959,7 @@ public Action Cmd_Record(int client, int args)
 			TAS_Print(client, "tas_record from <tick> needs a loaded timeline: tas_load <name>");
 			return Plugin_Handled;
 		}
-		if (Mode_EditActive())
+		if (g_Mode == Mode_Edit)
 		{
 			Mode_Set(Mode_Record, target);
 		}
@@ -990,7 +969,7 @@ public Action Cmd_Record(int client, int args)
 		}
 		return Plugin_Handled;
 	}
-	if (Mode_EditActive())
+	if (g_Mode == Mode_Edit)
 	{
 		// recording is you playing: switch to record mode first, so you can walk to the start
 		Mode_Set(Mode_Record, target);
@@ -1057,11 +1036,7 @@ public Action Cmd_Status(int client, int args)
 	char mode[16], why[192];
 	Mode_Name(mode, sizeof(mode));
 	int runner = Runner_Get(ResolveTarget(client), why, sizeof(why));
-	if (!g_cvBot.BoolValue)
-	{
-		TAS_Print(client, "mode: off (tas_bot 0): runs and previews play on you");
-	}
-	else if (runner > 0)
+	if (runner > 0)
 	{
 		TAS_Print(client, "mode: %s; replay bot: %N (%s)", mode, runner, g_BotStatus);
 	}
@@ -1069,6 +1044,8 @@ public Action Cmd_Status(int client, int args)
 	{
 		TAS_Print(client, "mode: %s; replay bot: %s (%s)", mode, g_BotStatus, why);
 	}
+	TAS_Print(client, "the replay bot %s", g_BotMovesAsPlayer ? "moves like a player"
+		: "crouch-jumps on every jump, as CS:S's bots do, so runs with jumps differ from yours (unknown CS:S build: only 64-bit Windows is supported)");
 	if (g_HaveBaked)
 	{
 		Print_Loaded(client);

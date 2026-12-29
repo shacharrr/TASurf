@@ -1,5 +1,5 @@
-//! The desktop app's Setup page (game & folders) and the game it starts. TASurf is meant to be the only program a
-//! user runs for TAS work: Setup finds Counter-Strike: Source (in Steam's own list of libraries) and SVR (in the
+//! The desktop app's Game setup (on the start screen) and the game it starts. TASurf is meant to be the only program a
+//! user runs for TAS work: this finds Counter-Strike: Source (in Steam's own list of libraries) and SVR (in the
 //! usual places), asks only for what it can't find, and keeps the project folder (timelines, videos).
 //!
 //! Launching starts CS:S through SVR's launcher (so runs can be recorded to video), on the chosen map, in a
@@ -62,7 +62,7 @@ fn slashes(p: &Path) -> String {
     p.display().to_string().replace('\\', "/")
 }
 
-/// What the Setup page shows and launching uses.
+/// What the start screen shows and launching uses.
 #[derive(Clone, Debug)]
 pub struct Settings {
     pub cstrike_dir: Option<PathBuf>,
@@ -92,7 +92,7 @@ pub fn settings() -> Settings {
     }
 }
 
-/// Where the project is until Setup picks another: an installed copy (the program in its TASurf folder, as the
+/// Where the project is until Game setup picks another: an installed copy (the program in its TASurf folder, as the
 /// installer puts it) keeps timelines and videos in Documents\TASurf, since its own folder is the app's and is
 /// replaced by updates; a source checkout (the program under rust/target) in the TASurf folder itself.
 fn default_project_dir() -> PathBuf {
@@ -134,7 +134,7 @@ pub fn videos_dir() -> PathBuf {
     settings().project_dir.join("videos")
 }
 
-/// Save what the Setup page sent (only the keys it has; the rest of tasurf.local.json stays).
+/// Save what the start screen sent (only the keys it has; the rest of tasurf.local.json stays).
 pub fn save(body: &Value) -> Result<Settings, String> {
     let mut m = read_local();
     let text = |k: &str| body.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
@@ -479,7 +479,7 @@ fn install_plugin(cstrike: &Path, log: &dyn Fn(String)) -> Result<(), String> {
     Ok(())
 }
 
-// ---------------------------------------------------------------- what the Setup page shows
+// ---------------------------------------------------------------- what the start screen shows
 
 fn check(id: &str, ok: bool, label: &str, detail: String) -> Value {
     json!({"id": id, "ok": ok, "label": label, "detail": detail})
@@ -501,7 +501,7 @@ fn svr_missing_libraries(svr: &Path) -> Vec<String> {
         .collect()
 }
 
-/// What the searches found, once per run of the app (the Setup page asks again and again while a launch is
+/// What the searches found, once per run of the app (the start screen asks again and again while a launch is
 /// under way, and a Downloads folder can be big).
 fn found() -> (Option<PathBuf>, Option<PathBuf>) {
     static FOUND: std::sync::OnceLock<(Option<PathBuf>, Option<PathBuf>)> = std::sync::OnceLock::new();
@@ -590,6 +590,7 @@ struct Launch {
     log: Vec<String>,
     error: Option<String>,
     started: f64,
+    errors: Option<ErrorLog>, // SourceMod's, as it was when the game was started
 }
 
 static LAUNCH: Mutex<Option<Launch>> = Mutex::new(None);
@@ -604,7 +605,41 @@ fn with_launch<T>(f: impl FnOnce(&mut Launch) -> T) -> T {
 }
 
 pub fn launch_state() -> Value {
-    with_launch(|l| json!({"state": l.state, "log": l.log, "error": l.error, "started": l.started}))
+    with_launch(|l| {
+        let plugin_error = l.errors.as_ref().filter(|_| l.state == "running").and_then(ErrorLog::plugin_error);
+        json!({"state": l.state, "log": l.log, "error": l.error, "started": l.started, "plugin_error": plugin_error})
+    })
+}
+
+/// SourceMod's error logs (logs/errors_<date>.log, one a day), and how much of the newest was there already.
+struct ErrorLog {
+    dir: PathBuf,
+    seen: Option<(PathBuf, usize)>,
+}
+
+impl ErrorLog {
+    fn now(cstrike: &Path) -> ErrorLog {
+        let dir = cstrike.join("addons").join("sourcemod").join("logs");
+        let seen = ErrorLog::newest(&dir).map(|(path, text)| (path, text.len()));
+        ErrorLog { dir, seen }
+    }
+
+    fn newest(dir: &Path) -> Option<(PathBuf, Vec<u8>)> {
+        let logs = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path());
+        let path = logs.filter(|p| p.file_name().map_or(false, |n| n.to_string_lossy().starts_with("errors_"))).max()?;
+        let text = std::fs::read(&path).ok()?;
+        Some((path, text))
+    }
+
+    /// Why SourceMod didn't load TASurf's plugin since, if it logged that.
+    fn plugin_error(&self) -> Option<String> {
+        let (path, text) = ErrorLog::newest(&self.dir)?;
+        let from = self.seen.as_ref().filter(|(p, _)| *p == path).map_or(0, |(_, n)| *n);
+        let text = String::from_utf8_lossy(text.get(from..)?).to_string();
+        let (before, line) = text.rsplit_once("Unable to load plugin \"tasurf.smx\": ")?;
+        let first_line = |t: &str| t.lines().next().unwrap_or("").trim().to_string();
+        Some(before.rsplit_once("Exception reported: ").map_or_else(|| first_line(line), |(_, e)| first_line(e)))
+    }
 }
 
 /// The game a launch started is up (its process is there).
@@ -678,7 +713,7 @@ pub fn launch(body: &Value) -> Result<Value, String> {
     if loader_state(&cstrike) == "missing" || !cstrike.join("addons").join("sourcemod").join("bin").is_dir() {
         return Err("Metamod:Source and SourceMod aren't installed in the game (see README)".into());
     }
-    with_launch(|l| *l = Launch { state: "starting".into(), log: Vec::new(), error: None, started: now() });
+    with_launch(|l| *l = Launch { state: "starting".into(), log: Vec::new(), error: None, started: now(), errors: Some(ErrorLog::now(&cstrike)) });
     std::thread::spawn(move || {
         let result = run_launch(&s, &cstrike, &exe, &svr, &launcher);
         if let Err(e) = result {
@@ -828,6 +863,25 @@ mod tests {
         set_loader(&c, true).unwrap();
         assert_eq!(loader_state(&c), "on");
         assert!(!c.join("addons").join("metamod_x64.vdf.tasurf-off").exists());
+    }
+
+    #[test]
+    fn why_the_plugin_didnt_load() {
+        let c = temp("errors").join("cstrike");
+        let logs = c.join("addons").join("sourcemod").join("logs");
+        let _ = std::fs::remove_dir_all(&logs);
+        std::fs::create_dir_all(&logs).unwrap();
+        let log = logs.join("errors_20261229.log");
+        let failed = "L 12/29/2026 - 14:27:17: [SM] Exception reported: Unable to open tasurf_botmove: Section declared with unknown tokens\r\n\
+                      L 12/29/2026 - 14:27:17: [SM] Blaming: tasurf.smx\r\n\
+                      L 12/29/2026 - 14:27:17: [SM] Unable to load plugin \"tasurf.smx\": Error detected in plugin startup (see error logs)\r\n";
+        std::fs::write(&log, failed).unwrap();
+        let before = ErrorLog::now(&c);
+        assert_eq!(before.plugin_error(), None, "from an earlier session");
+        std::fs::write(&log, failed.repeat(2)).unwrap();
+        assert_eq!(before.plugin_error().as_deref(), Some("Unable to open tasurf_botmove: Section declared with unknown tokens"));
+        std::fs::write(logs.join("errors_20261230.log"), "L [SM] Unable to load plugin \"tasurf.smx\": Native \"X\" was not found\r\n").unwrap();
+        assert_eq!(before.plugin_error().as_deref(), Some("Native \"X\" was not found"));
     }
 
     #[test]

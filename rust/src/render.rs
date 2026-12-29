@@ -288,12 +288,12 @@ pub fn prepare(timeline: &str, video: &str) -> Result<(String, String), String> 
     if matches!(job().map(|j| j.state), Some(ref s) if s == "rendering" || s == "encoding") {
         return Err("a render is under way already".into());
     }
-    let svr = svr_dir().ok_or("SVR wasn't found: pick its folder in Setup (Game & folders)")?;
+    let svr = svr_dir().ok_or("SVR wasn't found: pick its folder under Game setup, on the start screen")?;
     if !launch::game_running() {
-        return Err("the game isn't running: start it from Setup (Game & folders: Launch)".into());
+        return Err("the game isn't running: press Start at the top".into());
     }
     if !svr_in_game() {
-        return Err("the game wasn't started through SVR, so it can't record: close it and start it from TASurf's Setup page (Launch)".into());
+        return Err("the game wasn't started through SVR, so it can't record: close it and start it from TASurf".into());
     }
     let s = settings();
     let profiles = svr.join("data").join("profiles");

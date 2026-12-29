@@ -1,13 +1,74 @@
-//! Read a Source map (.bsp) as a triangle mesh, for the editor's 3D view (tasurf/bspmap.py).
+//! Read a Source map (.bsp) as a triangle mesh, for the editor's 3D view.
 //!
-//! The faces of the world and of brush entities, and displacements, as triangles;
-//! tool faces (nodraw, sky, triggers, hints, skips) and trigger models left out. The
-//! mesh, the data for drawing it textured and lit, and the triggers as polygons are
-//! the same little-endian binary as Python writes, byte for byte (the formats are
-//! described in tasurf/bspmap.py):
+//! The editor serves it (/api/map, /api/maptex, /api/maptrig, /api/mapclip, /api/mapprops). The instant prediction
+//! (rust/movement) uses the map's brushes from here too.
+//!
+//! Only what it takes to see the map: the faces of the world and of brush
+//! entities (func_brush, func_door, ...), and displacements, as triangles. Tool
+//! faces (nodraw, sky, triggers, hints, skips) are left out, and so are the
+//! models of triggers (trigger_*, buy zones, ...), which the game never draws even
+//! where an old compiler kept their faces. Lumps the map compiler stored
+//! LZMA-compressed are unpacked. The format:
+//! <https://developer.valvesoftware.com/wiki/BSP_(Source)>
+//!
+//! The mesh is little-endian binary:
 //!   b"TASM", u32 version (1), u32 vertex count, u32 index count,
 //!   f32 mins[3], f32 maxs[3], f32 positions[3 * vertices], u32 indices[...]
-//! Triangles are wound counter-clockwise seen from the front of their surface.
+//! Each face gets its own vertices (flat shading needs no sharing). Triangles are
+//! wound counter-clockwise seen from the front of their surface, so a viewer can
+//! leave out the backs (and see through walls from behind them).
+//!
+//! For the textured look, the same vertices and triangles, in the same order, have
+//! more (little-endian binary too):
+//!   b"TAST", u32 version (1), u32 vertex count, u32 triangle count, u32 material
+//!   count, u32 atlas width, u32 atlas height, u32 lighting (0 none: draw
+//!   fullbright, 1 from the map's LDR lighting, 2 from its HDR lighting),
+//!   f32 texcoords[2 * vertices]    in texels: divide by the texture's size
+//!   f32 lightcoords[2 * vertices]  in the lightmap atlas, 0 to 1
+//!   f32 blend[vertices]            displacements' alpha, 0 ($basetexture) to 255
+//!                                  ($basetexture2); 0 off displacements
+//!   u16 material[triangles]        the triangle's texdata (65535: none), then
+//!                                  zeros to a multiple of 4 bytes
+//!   per material (texdata): f32 reflectivity[3] (its average colour, linear),
+//!                           i32 width, i32 height (its texture's, at compile
+//!                           time), u32 name length
+//!   the names, one after another (as in the map: materials/<name>.vmt), then
+//!   zeros to a multiple of 4 bytes
+//!   u8 atlas[width * height * 4]   every face's lightmap as the map stores it
+//!                                  (r, g, b, signed exponent: r * 2^e / 255 is
+//!                                  linear light), each with a border of its edge
+//!                                  luxels; a 2 x 2 block of white (1.0) for the
+//!                                  faces without one
+//! A lightmap is the first one the face has (its first light style; with bump
+//! maps, the first of the four is the unbumped one). Displacements' lightmaps are
+//! laid over the displacement's grid: t along the edge from the start corner, s
+//! along the other one.
+//!
+//! The triggers, for drawing them as volumes (little-endian binary):
+//!   b"TATR", u32 version (1), u32 trigger count, u32 polygon count, u32 vertex
+//!   count,
+//!   per trigger: u32 first polygon, u32 polygon count, u32 class length, u32 name
+//!                length (its classname and targetname)
+//!   the classes and names, one after another, then zeros to a multiple of 4 bytes
+//!   u32 vertices[polygons]  each polygon's vertex count
+//!   f32 positions[3 * vertices]
+//! A trigger is a brush entity whose class starts with trigger_, or a CS:S zone
+//! (func_buyzone, func_bomb_target, ...), by model number. Its polygons
+//! are its brushes' sides, from the brushes' planes (as the game's collision sees
+//! the trigger, whether or not the compiler kept faces for it): each side's plane
+//! cut by the brush's other planes, bevel planes left out.
+//!
+//! What the player collides with, for the editor's instant prediction of the path
+//! (little-endian binary): every brush of every model, as the game's collision sees
+//! it (its planes, bevels included, which is what a moving box needs), and the
+//! entities that say which models are what:
+//!   b"TACL", u32 version (1), u32 brush count, u32 plane count, u32 entity text
+//!   length,
+//!   per brush: u32 first plane, u32 plane count, u32 contents, u32 model
+//!   f32 planes[4 * planes]   normal x, y, z and distance, the brush's sides in order
+//!   the entity lump as the map has it, then zeros to a multiple of 4 bytes
+//! Brushes come model by model (0 is the world), each model's in order. A brush
+//! entity's brushes are relative to its origin, as its faces are.
 
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -65,7 +126,7 @@ fn f32_at(b: &[u8], o: usize) -> f64 {
     f32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as f64
 }
 
-/// The indices of a Python slice [a:b] of a sequence of n (negative ends count from the back).
+/// The indices of a slice [a:b] of a sequence of n (negative ends count from the back).
 fn py_range(n: usize, a: i64, b: i64) -> std::ops::Range<usize> {
     let n = n as i64;
     let at = |x: i64| if x < 0 { (x + n).max(0) } else { x.min(n) };
@@ -73,7 +134,7 @@ fn py_range(n: usize, a: i64, b: i64) -> std::ops::Range<usize> {
     a as usize..b.max(a) as usize
 }
 
-/// data[a:b] with Python's clamping.
+/// data[a:b], cut to what there is.
 fn slice(data: &[u8], a: i64, b: i64) -> &[u8] {
     let n = data.len() as i64;
     let a = a.clamp(0, n) as usize;
@@ -110,7 +171,7 @@ pub fn unlzma(raw: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// The lump as records of `size` bytes (Python's struct.iter_unpack, which wants whole records).
+/// The lump as records of `size` bytes (whole records only).
 fn records(data: &[u8], index: usize, size: usize) -> Result<Vec<u8>, String> {
     let l = lump(data, index)?;
     if l.len() % size != 0 {
@@ -442,7 +503,7 @@ fn build(data: &[u8], textures: bool) -> Result<(Vec<u8>, Option<Vec<u8>>), Stri
     Ok((out, textured))
 }
 
-/// What the player collides with (TACL, see bspmap.py): every brush of every model, with its planes, and
+/// What the player collides with (TACL, see above): every brush of every model, with its planes, and
 /// the entity lump.
 pub fn read_clip(path: &Path) -> Result<Vec<u8>, String> {
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -689,7 +750,7 @@ fn numbers(text: Option<&String>, n: usize) -> Option<Vec<f64>> {
     out.iter().all(|v| v.is_finite()).then_some(out)
 }
 
-/// What the map shows besides its brushes, for the 3D view (bspmap.py's read_props): its sky, its 3D
+/// What the map shows besides its brushes, for the 3D view: its sky, its 3D
 /// skybox's camera and its props, static and prop_* entities, as the same JSON.
 pub fn read_props(path: &Path) -> Result<Value, String> {
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();

@@ -1,4 +1,4 @@
-//! Local machine configuration (tasurf/config.py): tasurf.local.json in the repo root,
+//! Local machine configuration: tasurf.local.json in the repo root,
 //! overridden by the environment variables TASURF_CSTRIKE and TASURF_SPCOMP.
 
 use std::path::{Path, PathBuf};
@@ -44,7 +44,7 @@ pub fn repo_root() -> &'static Path {
     })
 }
 
-/// A path as Python's pathlib shows it on this system (backslashes on Windows).
+/// A path as this system writes it (backslashes on Windows).
 pub fn native(p: &str) -> PathBuf {
     if cfg!(windows) {
         PathBuf::from(p.replace('/', "\\"))

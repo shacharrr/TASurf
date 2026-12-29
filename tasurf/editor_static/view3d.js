@@ -3,12 +3,14 @@
 // button to the viewer's #viewmodes. The Export page's preview draws its frames with View3D.snapshot.
 //
 // The map comes from the editor's /api/map, /api/maptex, /api/maptrig, /api/mapprops and /api/mapfile
-// (tasurf/bspmap.py and gamefiles.py, rust/src/bspmap.rs and gamefiles.rs).
+// (rust/src/bspmap.rs and gamefiles.rs).
 //
 // It reads the page's state (S, VIS, PM) and calls a few of its functions (render, setTick, pvFresh, saveVis, and
 // the path marks': markPath, pathMarks, markAt, markGrab, markDrag, markDrop, markPoint).
 "use strict";
 (() => {
+  /** A colour of the page's palette as WebGL takes it. */
+  const glInk = (name, alpha = 1) => [...rgb(ink(name)).map(c => c / 255), alpha];
   const V = {
     on: false, gl: null, prog: null, map: null, mapName: null, loading: null, error: null,
     mode: "follow", orbit: { yaw: null, pitch: 22, dist: 450 }, free: { pos: [0, 0, 0], yaw: 0, pitch: 25, speed: 900 },
@@ -22,18 +24,18 @@
   style.textContent = `
     #view3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
     #view3d[hidden], #v3dbar[hidden], #v3dmsg[hidden] { display: none; }
-    #v3dbar { position: absolute; left: 8px; top: 8px; right: 8px; display: flex; gap: 8px; align-items: center; pointer-events: none;
+    #v3dbar { position: absolute; left: 176px; top: 8px; right: 8px; display: flex; gap: 8px; align-items: center; pointer-events: none;
       font-size: 12px; color: var(--dim); }
-    #v3dbar .seg { pointer-events: auto; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
-    #v3dbar .tip { display: inline-flex; align-items: center; min-width: 0; height: 24px; padding: 0 9px; border-radius: 12px;
-      background: rgba(12, 13, 16, .72); border: 1px solid rgba(255, 255, 255, .06); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #v3dbar .seg { pointer-events: auto; box-shadow: 0 2px 8px var(--shadow); }
+    #v3dbar .tip { display: inline-flex; align-items: center; min-width: 0; height: 24px; padding: 0 9px; border-radius: 4px;
+      background: var(--overlay); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #v3dbar .tip:empty { display: none; }
     #v3dtrigs { max-height: calc(100% - 44px); overflow: auto; }
     #v3dtrigs .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
     #v3dtrigs .n { margin-left: auto; padding-left: 14px; color: var(--dim); font-variant-numeric: tabular-nums; }
     #v3dtrigs .popfoot { display: flex; padding: 6px 6px 2px; margin-top: 4px; border-top: 1px solid var(--line); }
-    #v3dlabel { position: absolute; pointer-events: none; padding: 3px 8px; border-radius: 4px; background: rgba(12, 13, 16, .92);
-      border: 1px solid var(--line); box-shadow: 0 4px 12px rgba(0,0,0,.4); color: var(--text); font-size: 12px; white-space: nowrap; }
+    #v3dlabel { position: absolute; pointer-events: none; padding: 3px 8px; border-radius: 4px; background: var(--bar);
+      border: 1px solid var(--line); box-shadow: 0 4px 12px var(--shadow); color: var(--text); font-size: 12px; white-space: nowrap; }
     #v3dmsg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); pointer-events: none; text-align: center; padding: 20px; }
 `;
   document.head.appendChild(style);
@@ -96,7 +98,6 @@
     cv.hidden = bar.hidden = !V.on;
     toggle.classList.toggle("on", V.on); $("viewtop").classList.toggle("on", !V.on);
     PV.el.style.visibility = V.on ? "hidden" : "";
-    $("pathlegend").style.visibility = V.on ? "hidden" : "";
     if (V.on) init(); else msg.hidden = true;
     render();  // the page redraws (the top view comes back, or stops drawing behind this)
   }
@@ -316,7 +317,7 @@
     else disposeTextured(t);  // another map was opened meanwhile
     requestDraw();
   }
-  function readTextured(buf) {  // the TAST data (see tasurf/bspmap.py)
+  function readTextured(buf) {  // the TAST data (see rust/src/bspmap.rs)
     const dv = new DataView(buf), u8 = new Uint8Array(buf);
     if (String.fromCharCode(...u8.subarray(0, 4)) !== "TAST" || dv.getUint32(4, true) !== 1) throw new Error("unexpected textured map data");
     const [nv, nt, nm, aw, ah, lighting] = [8, 12, 16, 20, 24, 28].map(o => dv.getUint32(o, true));
@@ -887,7 +888,7 @@
     if (V.mapName === name) { disposeTriggers(V.trig); V.trig = t; if (!trigs.hidden) triggerMenu(); }
     requestDraw();
   }
-  function readTriggers(buf) {  // the TATR data (see tasurf/bspmap.py)
+  function readTriggers(buf) {  // the TATR data (see rust/src/bspmap.rs)
     const dv = new DataView(buf), u8 = new Uint8Array(buf);
     if (String.fromCharCode(...u8.subarray(0, 4)) !== "TATR" || dv.getUint32(4, true) !== 1) throw new Error("unexpected trigger data");
     const [nt, np, nv] = [8, 12, 16].map(o => dv.getUint32(o, true));
@@ -1054,27 +1055,37 @@
   }
   // The paths: built again only when the runs or what's shown change, not when the tick or the camera moves.
   function buildPaths() {
-    const fresh = pvCurrent(), e = guess();  // the instant prediction, or the server's estimate
+    const fresh = pvCurrent(), pr = VIS.est && !fresh && window.Predict ? Predict.result() : null;  // the instant prediction
     const hits = pathHits();  // speed lost hitting things: red posts, taller for more
-    const key = [S.run, S.ghost, S.pv, e && e.x, e && e.x.length, fresh, VIS.run, VIS.ghost, VIS.est, hits];
+    const key = [S.run, S.ghost, S.pv, S.line, pr, pr && pr.x.length, fresh, VIS.run, VIS.ghost, VIS.est, hits, VIS.speed, S.range && S.range[0], S.range && S.range[1]];
     if (V.pathKey && key.every((k, i) => k === V.pathKey[i])) return;
     V.pathKey = key;
     const jump = r => (r.tick_interval || 0.015) * 3500 * 2.5;  // further in a tick than any speed: a teleport
-    const parts = [];  // [run, colour (fixed or from the speed), width, dimmed after the tick]
-    if (S.ghost && !fresh && VIS.ghost) parts.push([S.ghost, [0.6, 0.6, 0.6, 0.55], 1.5, false]);
-    if (S.run && VIS.run) parts.push(fresh ? [S.run, [0.67, 0.67, 0.67, 0.6], 1.5, false] : [S.run, null, 3, true]);
-    if (S.pv) parts.push(fresh ? [S.pv, null, 3.5, true] : [S.pv, [1, 1, 1, 0.4], 1.5, false]);
-    // the prediction in speed colours (the estimate in orange)
-    if (e && !fresh && VIS.est) parts.push([{ x: e.x, y: e.y, z: e.z, hspeed: e.hspeed, tick_interval: S.run && S.run.tick_interval },
-      e.predicted ? null : [1, 0.7, 0.28, 1], 3, false]);
+    // [run, colour (null: from the speed), width, dimmed after the tick, its first and last tick, dashed]: as in the top view
+    const parts = [], white = VIS.speed ? null : glInk("played"), amber = VIS.speed ? null : glInk("newline");
+    const now = S.range ? pathNow() : null;
+    if (now) {  // the selected ticks, under the rest
+      const ticks = Array.from({ length: Math.max(0, Math.min(S.range[1] + 1, now.n) - S.range[0]) }, (_, k) => S.range[0] + k);
+      parts.push([{ x: ticks.map(now.x), y: ticks.map(now.y), z: ticks.map(now.z) }, glInk("newline", 0.3), 12, false]);
+    }
+    if (S.ghost && !fresh && VIS.ghost) parts.push([S.ghost, glInk("older", 0.55), 1.5, false]);
+    if (pr && pr.x.length) {  // edited: what the game played up to the edit, your line before it, the prediction
+      const old = S.line || pr.ref, k = pr.from, at = c => [...pr.ref[c].slice(Math.max(0, k - 1), k), ...pr[c]];
+      parts.push([old, glInk("before", 0.7), 1.5, false, k], [pr.ref, white, 3, false, 0, k]);
+      parts.push([{ x: at("x"), y: at("y"), z: at("z"), hspeed: at("hspeed") }, amber, 3, false, 0, Infinity, true]);
+    } else {
+      if (S.run && VIS.run) parts.push(fresh ? [S.run, glInk("before", 0.6), 1.5, false] : [S.run, white, 3, true]);
+      if (S.pv) parts.push(fresh ? [S.pv, white, 3.5, true] : [S.pv, glInk("bright", 0.4), 1.5, false]);
+    }
     const r0 = boxRun();
     let n = (r0 && r0.x.length ? 1 : 0) + hits.length;
     for (const [r] of parts) n += Math.max(0, r.x.length - 1);
     const v = new Float32Array(n * 4 * LF);
     let i = 0;
-    for (const [r, col, width, dimmed] of parts) {
+    for (const [r, col, width, dimmed, from = 0, to = Infinity, dashed] of parts) {
       const lo = col ? 0 : Math.min(...r.hspeed), hi = col ? 0 : Math.max(...r.hspeed), lim = jump(r);
-      for (let t = 1; t < r.x.length; t++) {
+      for (let t = Math.max(1, from); t < Math.min(to, r.x.length); t++) {
+        if (dashed && t % 6 > 3) continue;
         const a = [r.x[t - 1], r.y[t - 1], r.z[t - 1]], b = [r.x[t], r.y[t], r.z[t]];
         if (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) > lim) continue;
         putSeg(v, i++, a, b, col || [...speedRGB(r.hspeed[t], lo, hi), 1], width, dimmed ? t : -1);
@@ -1082,9 +1093,9 @@
     }
     if (r0 && r0.x.length) {  // the start: a green post
       const p = [r0.x[0], r0.y[0], r0.z[0]];
-      putSeg(v, i++, p, [p[0], p[1], p[2] + 96], [0.35, 0.85, 0.55, 1], 3, -1);
+      putSeg(v, i++, p, [p[0], p[1], p[2] + 96], glInk("good"), 3, -1);
     }
-    for (const h of hits) putSeg(v, i++, [h.x, h.y, h.z], [h.x, h.y, h.z + Math.min(80, 10 + Math.sqrt(h.lost) * 4)], [1, 0.31, 0.31, 1], 2.5, -1);
+    for (const h of hits) putSeg(v, i++, [h.x, h.y, h.z], [h.x, h.y, h.z + Math.min(80, 10 + Math.sqrt(h.lost) * 4)], glInk("hit"), 2.5, -1);
     fillSlot(V.paths, v.subarray(0, i * 4 * LF), V.gl.STATIC_DRAW);
   }
   const BOX_EDGES = [[[0, 0, 0], [1, 0, 0]], [[1, 0, 0], [1, 1, 0]], [[1, 1, 0], [0, 1, 0]], [[0, 1, 0], [0, 0, 0]],
@@ -1097,11 +1108,11 @@
     const key = `${pl.pos}|${pl.yaw}|${pl.pitch}|${pl.ducked}`;
     if (key === V.markKey) return;
     V.markKey = key;
-    const [x, y, z] = pl.pos, h = pl.ducked ? 54 : 72, c = [1, 0.82, 0.4, 1];
+    const [x, y, z] = pl.pos, h = pl.ducked ? 54 : 72, c = glInk("kf");
     const P = (i, j, k) => [x + (i ? 16 : -16), y + (j ? 16 : -16), z + (k ? h : 0)];
     BOX_EDGES.forEach(([a, b], i) => putSeg(markVerts, i, P(...a), P(...b), c, 2, -1));
     const eye = [x, y, z + (pl.ducked ? 46 : 64)], f = dir(pl.yaw, pl.pitch);
-    putSeg(markVerts, 12, eye, [eye[0] + f[0] * 64, eye[1] + f[1] * 64, eye[2] + f[2] * 64], [1, 0.55, 0.2, 1], 2.5, -1);
+    putSeg(markVerts, 12, eye, [eye[0] + f[0] * 64, eye[1] + f[1] * 64, eye[2] + f[2] * 64], glInk("look"), 2.5, -1);
     fillSlot(V.marks, markVerts, V.gl.DYNAMIC_DRAW);
   }
 
@@ -1109,7 +1120,6 @@
   // keyframe as a post with an arrow on top pointing its yaw, a key going down as a shorter post in the key's
   // colour, coming up as a faint one. Built again when the inputs, the path or what's lit change.
   const POST = { yaw: 56, tap: 36, press: 28, release: 22 };
-  const hexRGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
   function buildInputMarks() {
     const path = S.norm && VIS.marks ? markPath() : null;
     const key = [path, S.norm && S.norm.yaw, S.norm && S.norm.keys, S.sel, PM.ver];
@@ -1123,7 +1133,7 @@
       if (!lit && prev && Math.hypot(foot[0] - prev[0], foot[1] - prev[1], foot[2] - prev[2]) < 48) continue;  // crowded: every few
       last.set(group, foot);
       const top = [foot[0], foot[1], foot[2] + POST[m.kind]], w = lit ? 4 : 2.5;
-      const col = [...hexRGB(markSelected(m) ? "#ffd166" : markColor(m)), m.kind === "release" ? 0.55 : 1];
+      const col = [...rgb(markSelected(m) ? ink("kf") : markColor(m)).map(c => c / 255), m.kind === "release" ? 0.55 : 1];
       segs.push([foot, top, col, w]);
       const pt = { m, top };
       if (m.kind === "yaw") {
@@ -1232,7 +1242,7 @@
     const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.max(1, Math.round(cv.clientHeight * dpr));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     gl.viewport(0, 0, w, h);
-    gl.clearColor(0.08, 0.09, 0.11, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.clearColor(...glInk("viewport")); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const c = camera();
     V.mvp = matrices(c, w / h);
     V.cam = { ...c, aspect: w / h };
@@ -1388,7 +1398,7 @@
   cv.addEventListener("dblclick", () => { const pl = player(); if (pl) { V.orbit.yaw = pl.yaw; V.orbit.pitch = 22; requestDraw(); } });
   cv.addEventListener("wheel", e => {
     e.preventDefault();
-    if (PM.drag && PM.drag.bend) { bendWheel(e.deltaY, PM.drag); return; }  // while bending a keyframe: how far it reaches
+    if (PM.drag && PM.drag.bend) return;  // not while bending a keyframe
     if (V.mode === "follow") V.orbit.dist = Math.max(48, Math.min(30000, V.orbit.dist * Math.exp(e.deltaY * 0.0015)));
     else if (V.mode === "free") V.free.speed = Math.max(50, Math.min(20000, V.free.speed * Math.exp(-e.deltaY * 0.0015)));
     requestDraw();

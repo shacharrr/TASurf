@@ -1,0 +1,11 @@
+[package]
+name = "tasurf-movement"
+version = "1.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/shacharrr/TASurf"
+description = "CS:S player movement for TASurf: the one copy the app and the editor page (as WebAssembly) both use"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]

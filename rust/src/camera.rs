@@ -1,4 +1,4 @@
-//! The camera replays show on auto-strafe (tasurf/camera.py; the editor page's cameraYaws is the same rule).
+//! The camera replays show on auto-strafe (the editor page's cameraYaws is the same rule).
 //!
 //! Auto-strafe plays the most speed: it looks along the velocity, and on a straight range it switches A and D every
 //! tick or two, so the view zigzags around the way it goes by atan(30/speed) a tick. The run plays that as it is.
@@ -113,9 +113,9 @@ pub fn view_yaw_lines(camera: &BTreeMap<usize, f64>) -> Vec<String> {
 mod tests {
     use super::*;
 
-    /// The same lines as tasurf/camera.py for the same yaws (a zigzag turning across -180, a teleport at 55).
+    /// The lines for a known run (a zigzag turning across -180, a teleport at 55).
     #[test]
-    fn same_as_python() {
+    fn a_known_run() {
         let ys: Vec<f64> = (0..90)
             .map(|t| {
                 let mut y = 170.0 + 0.37 * t as f64;

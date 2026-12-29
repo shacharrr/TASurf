@@ -1,4 +1,4 @@
-//! Browser editor: tasurf editor [timeline] (tasurf/editor.py).
+//! Browser editor: tasurf editor [timeline].
 //!
 //! A small local web server (127.0.0.1 only) serving editor_static/index.html and
 //! a JSON API. Timelines are read from and saved to timelines/. "Run" saves, bakes,
@@ -6,7 +6,7 @@
 //! picks up (data/tasurf/requests/request.txt). The result comes back as
 //! requests/<id>.result plus the usual run CSV.
 //!
-//! All movement analysis here (best yaw, estimates) uses the reference model in
+//! All movement analysis here (best yaw) uses the reference model in
 //! physics.rs; the engine's run CSVs stay the ground truth.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -26,7 +26,7 @@ use crate::config::{self, Config};
 use crate::editdoc::{self, apply_edits, apply_op, format_json, freeze_strafe, normalized, obj, opt, save_document,
                      splice_recording, strafe_at, to_int, to_str, Edits};
 use crate::interp::sample;
-use crate::physics::{best_yaw, check_run, estimate_free_flight, header_float, params_from_run, CheckReport};
+use crate::physics::{check_run, header_float, params_from_run, CheckReport};
 use crate::py;
 use crate::runcsv::{find_runs, read_run, RunCsv};
 use crate::editdoc::MAX_TICKS;
@@ -35,20 +35,23 @@ use crate::timeline::{name_ok, parse_start, parse_timeline, Res, StartState, Tim
 const BUSY: &str = "the game hasn't picked up the previous run request yet (it needs a map loaded, the replay bot \
                     ready, and no run playing); try again in a moment";
 const NO_GAME: &str = "cstrike_dir is not set in tasurf.local.json, so the editor can't reach the game";
-const VIEW_PITCH_PLUGIN: [i64; 2] = [0, 9];
+const VIEW_PITCH_PLUGIN: [i64; 2] = [0, 9]; // the first that plays @view_pitch lines (older ones refuse the file)
 const STRAIGHT_PLUGIN: [i64; 2] = [0, 11]; // the first that plays straight auto-strafe (@strafe with a heading)
 const AUTOBHOP_PLUGIN: [i64; 2] = [0, 12]; // the first that plays auto bhop (@autobhop, baked version 4)
 const SWING_PLUGIN: [i64; 2] = [0, 13]; // the first that plays a straight range's swing (baked version 5)
-const GAIN_PLUGIN: [i64; 2] = [0, 14]; // the first that plays a swing's gain (smooth turning, baked version 6)
 const THUMB_POINTS: usize = 240; // at most, along a timeline's path on the start screen (Editor::thumb)
 const VIEW_YAW_PLUGIN: [i64; 2] = [0, 15]; // the first that shows @view_yaw lines (older ones refuse the file, so they get none)
-const RENDER_PLUGIN: [i64; 2] = [0, 10]; // the first plugin that renders (render.sp) // the first plugin that plays @view_pitch lines (older ones refuse the file)
+const RENDER_PLUGIN: [i64; 2] = [0, 10]; // the first that renders (render.sp)
 const INDEX_FALLBACK: &str = include_str!("../../tasurf/editor_static/index.html");
 const VIEW3D_FALLBACK: &str = include_str!("../../tasurf/editor_static/view3d.js"); // 3D view
+const MOVES_FALLBACK: &str = include_str!("../../tasurf/editor_static/moves.js"); // a run cut into moves
+const PANEL_FALLBACK: &str = include_str!("../../tasurf/editor_static/panel.js"); // the Moves panel
+const START_FALLBACK: &str = include_str!("../../tasurf/editor_static/start.js"); // the start screen
+const MENUBAR_FALLBACK: &str = include_str!("../../tasurf/editor_static/menubar.js"); // the top bar's menus
 const PREDICT_FALLBACK: &str = include_str!("../../tasurf/editor_static/predict.js"); // the instant prediction
+const MOVEMENT_FALLBACK: &[u8] = include_bytes!("../../tasurf/editor_static/movement.wasm"); // what it computes with
 
-/// An API failure answered with 400 and {"error": ...} (Python: an exception
-/// the request handler caught).
+/// An API failure answered with 400 and {"error": ...}.
 pub type Api<T> = Result<T, String>;
 
 fn tl_err(e: TlError) -> String {
@@ -130,7 +133,7 @@ fn is_alnum(s: &str) -> bool {
 type Loaded = (Arc<RunCsv>, Arc<CheckReport>);
 
 pub struct Editor {
-    // where timelines are, the settings and the game's data folder: the desktop app's Setup page can change
+    // where timelines are, the settings and the game's data folder: the desktop app's start screen can change
     // them while it runs (reload)
     timelines: RwLock<PathBuf>,
     pub out_dir: PathBuf,
@@ -176,7 +179,7 @@ impl Editor {
         self.data.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// Another timelines folder and settings (the desktop app's Setup page changed them).
+    /// Another timelines folder and settings (the desktop app's start screen changed them).
     pub fn reload(&self, timelines_dir: PathBuf, cfg: Config) {
         *self.data.write().unwrap_or_else(|e| e.into_inner()) = cfg.game_data_dir();
         *self.cfg.write().unwrap_or_else(|e| e.into_inner()) = cfg;
@@ -200,7 +203,7 @@ impl Editor {
 
     // ---- listing ----------------------------------------------------------
 
-    /// Timelines and recordings, with what the Setup page shows about each (map,
+    /// Timelines and recordings, with what the start screen shows about each (map,
     /// length, runs) in "info" and "recording_info", in the same order.
     pub fn list(&self) -> Value {
         let mut timelines = glob_stems(&self.timelines_dir(), "json");
@@ -216,7 +219,7 @@ impl Editor {
                     if head.contains("@hash fnv1a32:") {
                         // written by tas_record
                         recordings.push(stem(&p));
-                        recording_info.push(recording_info_of(&stem(&p), &head));
+                        recording_info.push(recording_info_of(&stem(&p), &head, mtime(&p)));
                     }
                 }
             }
@@ -571,7 +574,7 @@ impl Editor {
         preview.insert("view_pitch".into(), tl.view_pitch.as_ref().map_or(Value::Null, |k| r4(&sample(k, tl.length))));
         let (latest, _, _) = self.latest_runs(&tl.name, doc.get("_baseline"))?;
         let mut analysis = Map::new();
-        for k in ["first_diff", "estimate", "best", "params"] {
+        for k in ["first_diff", "params"] {
             analysis.insert(k.into(), Value::Null);
         }
         if let Some((run, rep)) = latest {
@@ -581,26 +584,7 @@ impl Editor {
                 params.insert(k.into(), py::num(v));
             }
             analysis.insert("params".into(), Value::Object(params));
-            let first = first_difference(&inputs, &run)?;
-            analysis.insert("first_diff".into(), first.map_or(Value::Null, Value::from));
-            if let Some(k) = first {
-                let strafe: HashMap<i64, (f64, Option<f64>, Option<f64>, Option<f64>)> = tl
-                    .strafe
-                    .iter()
-                    .flat_map(|r| (r.start..r.end).map(move |t| (t, (r.offset, r.heading, r.swing, r.gain))))
-                    .collect();
-                let est = estimate_free_flight(&run, &rep, k as usize, &inputs, 20000, &strafe)?;
-                if !est.is_empty() {
-                    let mut e = Map::new();
-                    e.insert("tick".into(), ints(&est.iter().map(|x| x.0).collect::<Vec<_>>()));
-                    e.insert("x".into(), r4(&est.iter().map(|x| x.1 .0).collect::<Vec<_>>()));
-                    e.insert("y".into(), r4(&est.iter().map(|x| x.1 .1).collect::<Vec<_>>()));
-                    e.insert("z".into(), r4(&est.iter().map(|x| x.1 .2).collect::<Vec<_>>()));
-                    e.insert("hspeed".into(), r4(&est.iter().map(|x| py::hypot(x.2 .0, x.2 .1)).collect::<Vec<_>>()));
-                    analysis.insert("estimate".into(), Value::Object(e));
-                }
-            }
-            analysis.insert("best".into(), best_yaws(&run, &rep, &inputs, &yaw_u)?);
+            analysis.insert("first_diff".into(), first_difference(&inputs, &run)?.map_or(Value::Null, Value::from));
         }
         let text = render_baked(&tl, &inputs);
         let mut out = Map::new();
@@ -783,16 +767,7 @@ impl Editor {
             } else {
                 None
             };
-            // a swing with a gain: how hard it pressed W, too
-            let fwds = if opt(&r, "gain").is_some() {
-                match run.floats("forwardmove") {
-                    Ok(f) => Some(f[lo.min(f.len())..hi.min(f.len())].to_vec()),
-                    Err(e) => return Ok(Err(TlError(e))),
-                }
-            } else {
-                None
-            };
-            let new = match freeze_strafe(edits, from, to, &yaws[lo..hi], sides.as_deref(), fwds.as_deref()) {
+            let new = match freeze_strafe(edits, from, to, &yaws[lo..hi], sides.as_deref()) {
                 Ok(n) => n,
                 Err(e) => return Ok(Err(e)),
             };
@@ -896,8 +871,8 @@ impl Editor {
         let have: Vec<i64> = version.split('.').take(2).filter_map(|p| py::parse_int(p).ok()).collect();
         if have.len() == 2 && have < RENDER_PLUGIN.to_vec() {
             return Ok(error_value(Some(&format!(
-                "the game's TASurf plugin is {}, which can't render (0.10 can): close the game and Launch it again from the \
-                 Setup page, which installs the new one",
+                "the game's TASurf plugin is {}, which can't render (0.10 can): close the game and start it again from the \
+                 start screen, which installs the new one",
                 version
             ))));
         }
@@ -927,59 +902,22 @@ impl Editor {
         self.send_request(&tl, &format!("{}.preview", tl.name), "preview")
     }
 
-    /// Why the game's plugin can't play this timeline: one with a view pitch needs 0.9 or
-    /// later. None when it can, or when the game hasn't said which version it runs.
+    /// Why the game's plugin can't play this timeline, when it uses something newer than the plugin. None when it can
+    /// play it, or when the game hasn't said which version it runs.
     fn plugin_too_old(&self, tl: &Timeline) -> Option<String> {
-        let straight = tl.strafe.iter().any(|r| r.heading.is_some());
-        let swing = tl.strafe.iter().any(|r| r.swing.is_some());
-        let gain = tl.strafe.iter().any(|r| r.gain.is_some());
-        if tl.view_pitch.is_none() && !straight && !tl.autobhop {
-            return None;
-        }
+        let needs = [
+            (tl.strafe.iter().any(|r| r.swing.is_some()), SWING_PLUGIN, "a straight auto-strafe's swing"),
+            (tl.autobhop, AUTOBHOP_PLUGIN, "auto bhop"),
+            (tl.strafe.iter().any(|r| r.heading.is_some()), STRAIGHT_PLUGIN, "straight auto-strafe"),
+            (tl.view_pitch.is_some(), VIEW_PITCH_PLUGIN, "a view pitch"),
+        ];
         let version = self.game_status().get("version").and_then(Value::as_str).unwrap_or("").to_string();
-        let mut have = Vec::new();
-        for part in version.split('.').take(2) {
-            have.push(py::parse_int(part).ok()?);
-        }
-        if gain && have < GAIN_PLUGIN.to_vec() {
-            return Some(format!(
-                "the game's TASurf plugin is {}, which can't play a swing's gain (0.14 can): build and install it again \
-                 (python -m tasurf build-plugin, then install; the desktop app's Launch does both), then type  sm plugins \
-                 reload tasurf  in the game",
-                version
-            ));
-        }
-        if swing && have < SWING_PLUGIN.to_vec() {
-            return Some(format!(
-                "the game's TASurf plugin is {}, which can't play a straight auto-strafe's swing (0.13 can): build and \
-                 install it again (python -m tasurf build-plugin, then install; the desktop app's Launch does both), then type  \
-                 sm plugins reload tasurf  in the game",
-                version
-            ));
-        }
-        if tl.autobhop && have < AUTOBHOP_PLUGIN.to_vec() {
-            return Some(format!(
-                "the game's TASurf plugin is {}, which can't play auto bhop (0.12 can): build and install it again \
-                 (python -m tasurf build-plugin, then install; the desktop app's Launch does both), then type  sm plugins \
-                 reload tasurf  in the game",
-                version
-            ));
-        }
-        if straight && have < STRAIGHT_PLUGIN.to_vec() {
-            return Some(format!(
-                "the game's TASurf plugin is {}, which can't play straight auto-strafe (0.11 can): build and install it \
-                 again (python -m tasurf build-plugin, then install; the desktop app's Launch does both), then type  sm \
-                 plugins reload tasurf  in the game",
-                version
-            ));
-        }
-        if tl.view_pitch.is_none() || have >= VIEW_PITCH_PLUGIN.to_vec() {
-            return None;
-        }
+        let have = version.split('.').take(2).map(|part| py::parse_int(part).ok()).collect::<Option<Vec<i64>>>()?;
+        let (_, [major, minor], what) = needs.into_iter().find(|(used, first, _)| *used && have < first.to_vec())?;
         Some(format!(
-            "the game's TASurf plugin is {}, which can't play a view pitch (0.9 can): build and install it again \
-             (python -m tasurf build-plugin, then install), then type  sm plugins reload tasurf  in the game",
-            version
+            "the game's TASurf plugin is {version}, which can't play {what} ({major}.{minor} can): build and install it again \
+             (tasurf build-plugin, then tasurf install; the desktop app's Launch does both), then type  sm plugins reload tasurf  \
+             in the game"
         ))
     }
 
@@ -1407,7 +1345,7 @@ fn glob_stems(dir: &Path, ext: &str) -> Vec<String> {
     glob_files(dir, ext).iter().map(|p| stem(p)).collect()
 }
 
-/// A start file: its JSON and the parsed start (errors as Python words them).
+/// A start file: its JSON and the parsed start.
 fn read_start(path: &Path) -> Result<(Value, StartState), String> {
     let text = std::fs::read_to_string(path).map_err(|e| crate::io_error(&e, path))?;
     let obj = py::loads(&text)?;
@@ -1417,7 +1355,7 @@ fn read_start(path: &Path) -> Result<(Value, StartState), String> {
 }
 
 /// The settings the player moves with in this run (from its header), or null when it lacks some.
-fn move_settings(run: &RunCsv) -> Value {
+pub fn move_settings(run: &RunCsv) -> Value {
     let inner = || -> Result<Value, String> {
         let (p, _) = params_from_run(run)?;
         let mut m = Map::new();
@@ -1444,12 +1382,13 @@ fn exact_angles(st: &StartState) -> (f64, f64) {
     }
 }
 
-/// Map and length from the start of a recording's baked file.
-fn recording_info_of(name: &str, head: &str) -> Value {
+/// Map and length from the start of a recording's baked file, and when it was made.
+fn recording_info_of(name: &str, head: &str, made: Option<f64>) -> Value {
     let mut info = Map::new();
     info.insert("name".into(), s(name));
     info.insert("map".into(), Value::Null);
     info.insert("ticks".into(), Value::Null);
+    info.insert("mtime".into(), made.map_or(Value::Null, py::num));
     for line in py::splitlines(head) {
         if let Some(m) = line.strip_prefix("@map ") {
             info.insert("map".into(), s(py::strip(m)));
@@ -1480,31 +1419,6 @@ fn first_difference(inputs: &[TickInput], run: &RunCsv) -> Api<Option<i64>> {
         }
     }
     Ok(if inputs.len() == run.rows.len() { None } else { Some(n as i64) })
-}
-
-/// For each tick airborne in the run: the yaw giving the most speed for the held
-/// keys, from the run's velocity before that tick.
-fn best_yaws(run: &RunCsv, rep: &CheckReport, inputs: &[TickInput], yaw_u: &[f64]) -> Api<Value> {
-    let (vx, vy, ground) = (run.floats("vx")?, run.floats("vy")?, run.ints("on_ground")?);
-    let (mut ticks, mut best, mut gain) = (Vec::new(), Vec::new(), Vec::new());
-    for t in 1..inputs.len().min(run.rows.len()) {
-        let ti = &inputs[t];
-        // ducked air ticks too: ducking crops wish speed on the ground only, and air
-        // acceleration is capped at 30 either way
-        if ground[t - 1] != 0 || ground[t] != 0 {
-            continue;
-        }
-        if let Some((b, s_best, s_cur)) = best_yaw(vx[t - 1], vy[t - 1], ti.forwardmove, ti.sidemove, &rep.params, yaw_u[t]) {
-            ticks.push(t as i64);
-            best.push(py::num(py::round(b, 4)));
-            gain.push(py::num(py::round(s_best - s_cur, 5)));
-        }
-    }
-    let mut m = Map::new();
-    m.insert("tick".into(), ints(&ticks));
-    m.insert("yaw".into(), Value::Array(best));
-    m.insert("gain".into(), Value::Array(gain));
-    Ok(Value::Object(m))
 }
 
 // --------------------------------------------------------------------------
@@ -1645,7 +1559,7 @@ fn handle_get(ed: &Editor, path: &str, query: &str) -> Option<Api<Value>> {
         "/api/request" => Ok(ed.request_status(q.get("id").map(String::as_str).unwrap_or(""))),
         "/api/game" => Ok(ed.game_status()),
         "/api/starts" => Ok(ed.starts()),
-        "/api/setup" => Ok(crate::launch::status()), // the desktop app: the Setup page's game & folders
+        "/api/setup" => Ok(crate::launch::status()), // the desktop app: the start screen's Game setup
         "/api/render" => Ok(crate::render::status()), // the desktop app: render settings, the render under way
         "/api/fonts" => Ok(json!({"fonts": crate::render::fonts()})), // for the speed overlay's font
         _ => return None,
@@ -1692,7 +1606,7 @@ fn handle_post(ed: &Editor, path: &str, raw: &[u8]) -> Option<Api<Value>> {
             "/api/draw" => ed.draw(body),
             "/api/changemap" => ed.change_map(body.get("map")),
             "/api/import" => Ok(ed.import_recording(body_str(body, "recording")?, body_str(body, "name")?)),
-            // the desktop app's Setup page: settings (the editor follows the project and game folders), launching
+            // the desktop app's start screen: settings (the editor follows the project and game folders), launching
             "/api/setup" | "/api/launch" => {
                 let r = if path == "/api/setup" { crate::launch::save(&body_v).map(|_| ()) } else { crate::launch::launch(&body_v).map(|_| ()) };
                 ed.reload(crate::launch::timelines_dir(), config::load());
@@ -1740,12 +1654,19 @@ fn handle(ed: &Editor, mut stream: TcpStream) -> std::io::Result<()> {
         None => return Ok(()),
     };
     let result = match req.method.as_str() {
-        "GET" if req.path == "/view3d.js" || req.path == "/predict.js" => {
-            // 3D view, the instant prediction
+        "GET" if ["/view3d.js", "/predict.js", "/moves.js", "/panel.js", "/start.js", "/menubar.js", "/movement.wasm"].contains(&req.path.as_str()) => {
+            let (fallback, kind) = match req.path.as_str() {
+                "/view3d.js" => (VIEW3D_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
+                "/moves.js" => (MOVES_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
+                "/panel.js" => (PANEL_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
+                "/start.js" => (START_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
+                "/menubar.js" => (MENUBAR_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
+                "/predict.js" => (PREDICT_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
+                _ => (MOVEMENT_FALLBACK, "application/wasm"),
+            };
             let path = config::repo_root().join("tasurf").join("editor_static").join(&req.path[1..]);
-            let fallback = if req.path == "/view3d.js" { VIEW3D_FALLBACK } else { PREDICT_FALLBACK };
-            let body = std::fs::read(path).unwrap_or_else(|_| fallback.as_bytes().to_vec());
-            return respond(&mut stream, 200, &body, "text/javascript; charset=utf-8");
+            let body = std::fs::read(path).unwrap_or_else(|_| fallback.to_vec());
+            return respond(&mut stream, 200, &body, kind);
         }
         "GET" if ["/api/map", "/api/maptex", "/api/maptrig", "/api/mapclip", "/api/mapfile"].contains(&req.path.as_str()) => {
             // 3D view

@@ -68,9 +68,8 @@ Currently there is no documentation. Most functionality is explained in the app 
 | `tas_marker_interval` | 0 | white marker every N ticks; 0 = once per second |
 | `tas_beam_width`, `tas_beam_material`, `tas_draw_z_offset` | 2, `materials/sprites/laserbeam.vmt`, 2 | look of the path |
 | `tas_color_speed_min/max` | -1 | speed range for blue→red; -1 = the run's own min/max |
-| `tas_bot` | 1 | 1: runs and previews play on the replay bot and you edit in noclip. 0: no bot; they play on you, a normal player (TASurf 0.5 behaviour) |
 | `tas_bot_name` | TAS | the replay bot's name |
-| `tas_view_follow` | 1 | with `tas_bot 0`: turn your camera with the replayed yaw/pitch during `tas_run` (view angles only) |
+| `tas_view_follow` | 1 | recording from a tick: turn your camera with the replayed yaw/pitch until your turn (view angles only) |
 | `tas_record_max_seconds` | 600 | recordings stop and save after this long |
 | `tas_record_lead_in` | 2 | recording from a tick: seconds of normal speed (with a countdown) before your turn |
 | `tas_draw_box` | 1 | draw the player's collision box at the tick selected in the editor |
@@ -79,7 +78,6 @@ Currently there is no documentation. Most functionality is explained in the app 
 | `tas_fall_damage` | 0 | 0: no fall damage, as on surf servers: landing hard (at the bottom of a ramp, say) takes no health and doesn't start CS:S's damage slowdown. For you and the replay bot; every run records the value. 1: CS:S's own |
 | `tas_autobhop` | 1 | while you play (between runs, and your own turn in `tas_record`): holding jump jumps again as you land. Recordings keep the jumps as played, so they replay the same either way. A timeline's runs use its own **Auto bhop** setting instead |
 | `tas_draw_ghost` | 1 | also draw the previous run of the same timeline, thin and grey |
-| `tas_preview_lock_view` | 1 | with `tas_bot 0`: keep your view where you were standing while a preview plays on you |
 | `tas_preview_timescale` | 20 | how many times faster than real time a preview plays (`host_timescale`; turns on `sv_cheats` for the preview if it's off, and back off afterwards) |
 
 ### Edit mode, record mode and the replay bot (Ingame)
@@ -94,7 +92,6 @@ Currently there is no documentation. Most functionality is explained in the app 
   TASurf writes a minimal `cstrike/maps/<map>.nav` (one area, no paths) and
   reloads the map once. Delete that file if you ever want CS:S to generate a
   real one for AI bots.
-* `tas_bot 0` turns all of this off: no bot, no noclip, and runs play on you.
 
 ### Recording your own play
 
@@ -114,7 +111,7 @@ checking that replays reproduce real play.
 
 Example:
 ```bash
-python -m tasurf verify --latest surf_beginner_rec --count 3 --rows-only
+tasurf verify --latest surf_beginner_rec --count 3 --rows-only
 ```
 
 **Recording from a tick (segments).** In the editor, put the cursor where you want
@@ -124,6 +121,22 @@ it's your turn; press `tas_record` (your bind) to save. The editor joins your
 recording on from that tick: everything before it stays as you edited it, and the
 new part comes in as keyframes and key ranges, checked to be exact. It's undoable,
 like any edit. (_This part is temporary and would become `saveloc` type_)
+
+**Moves.** The list on the left of the editor is the run cut into its ramps, the air between them and the ground, with the
+speed going in and out of each. Click one (or select any ticks) to change it as one thing. The new line shows on the path at
+once, for you to keep or discard, and it's ordinary yaw keyframes and keys, so you can still change any tick by hand.
+How moves are found and turns are made: [docs/research/moves.md](docs/research/moves.md).
+
+* **Turn**: how far to turn. With one key, A or D is held to match and the yaw turns evenly; with swings, auto-strafe picks
+  A or D each tick. The better one is picked until you pick.
+* **Most speed** looks for a faster yaw with the same keys that ends in the same place going the same way. What it gains,
+  measured: [docs/research/steering-benchmark.md](docs/research/steering-benchmark.md).
+* **Back to my line**: yaw keyframes are absolute angles, so an edit early on spoils the ramps after it. Select about 100
+  ticks after your edit, and they're aimed so the last one ends where your line was before it, going the same way as fast.
+  If there's no way back in those ticks it changes nothing and says so. What it saves, measured:
+  [docs/research/back-to-your-line.md](docs/research/back-to-your-line.md).
+
+They need a preview or run of the timeline first.
 
 Recording also saves its start as `starts/<name>.json`, so you can write a
 timeline from the same spot. Recordings stop automatically after
@@ -147,7 +160,7 @@ game had them, plus the player's maxspeed (weapon dependent).
   `--count 3` to compare more, or pass CSV paths directly.
 
 ```bash
-python -m tasurf verify --latest example_surf
+tasurf verify --latest example_surf
 ```
 
 * **Physics sanity check:** this re-predicts every free-flight air tick with
@@ -156,7 +169,7 @@ python -m tasurf verify --latest example_surf
   `sqrt(speed² + 900)` perpendicular-strafe case.
 
 ```bash
-python -m tasurf check "C:/Program Files (x86)/Steam/steamapps/common/Counter-Strike Source/cstrike/addons/sourcemod/data/tasurf/runs/example_surf_001.csv"
+tasurf check "C:/Program Files (x86)/Steam/steamapps/common/Counter-Strike Source/cstrike/addons/sourcemod/data/tasurf/runs/example_surf_001.csv"
 ```
 
 ## Troubleshooting
@@ -194,8 +207,9 @@ python -m tasurf check "C:/Program Files (x86)/Steam/steamapps/common/Counter-St
   seconds after you've joined one. `exec tasurf_session` kicks it, and it comes back.
   If the map had no `.nav` file, the first load reloads the map once.
 * **The bot plays a run differently from you:** a recording replayed on the bot
-  should be `bit-identical` to the recording. If it isn't, please open an issue with the console
-  output; `tas_bot 0` plays runs on you as before.
+  should be `bit-identical` to the recording. `tas_status` should say "the replay bot moves like a player"; before
+  plugin 0.17 it crouch-jumped on every jump. If a recording still differs, please open an issue with the console
+  output.
 
 ## Development
 
@@ -208,21 +222,14 @@ docs/timeline-format.md     timeline JSON reference
 docs/file-formats.md        baked file, start file, run CSV and metadata formats
 docs/design.md              determinism model, reset sequence, known limits, later milestones
 timelines/example_surf.json example timeline for surf_beginner
-tasurf/                     Python package (stdlib only, Python 3.10+)
-  timeline.py               load + validate timelines
-  interp.py                 keyframe interpolation (hold / linear / smooth / cubic / joint)
-  bake.py                   timeline -> per-tick baked file (+ a reader with the plugin's rules)
-  runcsv.py                 read run CSVs, bit-exact comparison
-  physics.py                reference air-movement model for sanity checks
-  editdoc.py                editor edits, JSON layout, recording import
-  editor.py                 browser editor server (127.0.0.1)
-  editor_static/            the editor page (index.html), its 3D view (view3d.js) and prediction (predict.js)
-  __main__.py               CLI: bake, verify, check, build-plugin, install, editor, import-recording
-tests/                      unittest suite (python -m unittest)
-rust/                       the same back end in Rust: one native binary, no Python needed
-  src/*.rs                  one module per Python one (py.rs: Python's number formatting, JSON and maths)
-  parity.py                 runs Python and Rust side by side in a sandbox and compares every output
-  testdata/                 CPython math results the Rust tests check bit for bit
+tasurf/editor_static/       the editor page (index.html), its start screen (start.js), menus (menubar.js), Moves panel (moves.js, panel.js), 3D view (view3d.js) and prediction (predict.js, movement.wasm)
+tests/                      the prediction against recorded runs (Node), and those runs cut small
+rust/                       the back end: baker, checks, editor server, command line
+  src/                      one module per job: timeline.rs, interp.rs, bake.rs, editdoc.rs, editor.rs, ...
+  tests/                    its tests, the plugin's sources against it, and the page's prediction
+  movement/                 CS:S player movement, used by the app and, as WebAssembly, by the page
+  bench/                    compares ways to steer on the same ramps (docs/research/steering-benchmark.md); developer tools
+  testdata/                 math results saved files depend on, checked bit for bit
   app/                      the editor as a desktop app (Tauri): its own window, the back end inside
   app/installer.nsh         what the installer puts beside the program
 plugin/scripting/tasurf.sp  SourceMod plugin (+ tasurf/*.sp)
@@ -234,20 +241,29 @@ third_party/                SourceMod/Metamod packages, used for spcomp (git-ign
 
 ### Building from source
 
-You need Windows, Rust (https://rustup.rs) and, for the reference back end and its tests, Python 3.10 or newer (no
-packages). The plugin is compiled with SourceMod's `spcomp`: extract the SourceMod zip into `third_party\sourcemod\`
+You need Windows and Rust (https://rustup.rs). The plugin is compiled with SourceMod's `spcomp`: extract the SourceMod zip into `third_party\sourcemod\`
 in this repo as well as into the game.
 
-1. `copy tasurf.local.example.json tasurf.local.json` and fix `cstrike_dir` (the desktop app's Setup page does
+The command line is `tasurf`: build it, then run it as `rust\target\release\tasurf.exe` wherever this README says `tasurf`.
+
+```bash
+cargo build --release --manifest-path rust/Cargo.toml
+```
+
+It finds the TASurf folder from the current folder or its own location (set `TASURF_ROOT` to override) and reads
+`tasurf.local.json`, or `TASURF_CSTRIKE` and `TASURF_SPCOMP`. `tasurf editor` opens the editor in your browser; the page is
+read from `tasurf/editor_static/index.html`, with a copy built into the program if that file isn't there.
+
+1. `copy tasurf.local.example.json tasurf.local.json` and fix `cstrike_dir` (the desktop app's Game setup, on its start screen, does
    this for you).
 2. Build the plugin, and install it into the game (the app's **Launch ▶** installs it too):
 
 ```bash
-python -m tasurf build-plugin
+tasurf build-plugin
 ```
 
 ```bash
-python -m tasurf install
+tasurf install
 ```
 
 **Launch options.** With the desktop app you don't need any: it starts the game itself (see **Desktop app**),
@@ -276,7 +292,7 @@ rust/target/release/tasurf-editor.exe surf_beginner_edit
   files.
 * Windows needs the WebView2 runtime, which Windows 11 has built in. On macOS and Linux the same code builds
   (Linux needs `webkit2gtk-4.1`; see https://v2.tauri.app/start/prerequisites/).
-* The icon is drawn by `rust/app/icons/make_icons.py` (needs Pillow).
+* The icon is drawn by `rust/app/icons/make_icons.py` from `logo.svg` and `logo-small.svg` (needs Python, Pillow and CairoSVG).
 
 ### Installer
 
@@ -296,49 +312,18 @@ That gives `rust\target\release\bundle\nsis\TASurf_<version>_x64-setup.exe`. The
 plugin, session config), the editor page and the example timeline. They aren't Tauri resources, which would also
 be copied next to the program in `rust/target` on every build and make that folder look like a TASurf folder.
 
-### Rust back end
-
-`rust/` holds the whole back end (baker, checks, editor server, recording import) as a single native
-binary. It takes the same commands and options as `python -m tasurf` and writes the same bytes: baked files,
-saved timelines, run checks, editor answers and error messages. The Python package stays as the reference.
-
-Build it once (needs Rust from https://rustup.rs; Windows, macOS and Linux):
-
-```bash
-cargo build --release --manifest-path rust/Cargo.toml
-```
-
-Then use `rust\target\release\tasurf.exe` (or `rust/target/release/tasurf` on macOS/Linux) wherever this
-README says `python -m tasurf`, for example:
-
-```bash
-rust/target/release/tasurf.exe editor
-```
-
-It finds the TASurf folder from the current folder or its own location (set `TASURF_ROOT` to override) and
-reads `tasurf.local.json` and `TASURF_CSTRIKE` / `TASURF_SPCOMP` as the Python one does. The editor page is
-read from `tasurf/editor_static/index.html`, with a copy built into the binary if that file isn't there.
-
-To check the two back ends still agree (it copies the repo and the game's data folder into a temporary
-sandbox, so neither the game nor your timelines are touched):
-
-```bash
-python rust/parity.py
-```
-
-The Rust unit tests:
-
-```bash
-cargo test --release --manifest-path rust/Cargo.toml
-```
-
 ### Tests
 
 ```bash
-python -m unittest discover -s tests -t .
+cargo test --release --manifest-path rust/Cargo.toml -p tasurf -p tasurf-movement -p tasurf-bench
 ```
 
-For the Rust back end, see [Rust back end](#rust-back-end): `cargo test` and `python rust/parity.py`.
+They include the page's prediction against recorded runs, which needs [Node](https://nodejs.org) (without it that one is
+skipped). After changing `rust/movement`, rebuild the page's copy of it (once: `rustup target add wasm32-unknown-unknown`):
+
+```bash
+cargo run --release --manifest-path rust/Cargo.toml -p tasurf-bench --bin build_wasm
+```
 
 ## Licence
 

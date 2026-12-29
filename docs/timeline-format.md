@@ -2,7 +2,7 @@
 
 A timeline is a hand-edited JSON file describing a run: where it starts, which
 server settings it expects, the view angles over time, and which keys are held
-when. `python -m tasurf bake` turns it into the flat per-tick file the plugin
+when. `tasurf bake` turns it into the flat per-tick file the plugin
 plays (see [file-formats.md](file-formats.md)).
 
 Everything is in **ticks**. Tick 0 is the first command played after the reset.
@@ -49,7 +49,7 @@ keys are errors, so typos such as `"form"` instead of `"from"` are caught.
 | `strafe`   | no  | auto-strafe ranges (below) |
 | `autobhop` | no  | `true`: holding jump jumps again the moment you land (below). Default `false`. |
 | `camera_smoothing` | no | what replays look along: `"strafe"` (default), `"all"` or `"off"` (below). |
-| `turns`    | no  | the editor's curve turns, by name only (below); not baked |
+| `turns`    | no  | only in older files, ignored (below) |
 | `ad_by_hand` | no | the editor's ticks whose A and D were set by hand (below); not baked |
 
 ## settings
@@ -223,7 +223,7 @@ left, D right, W+A 45° left of the view, and so on). That angle is acos(c*/spee
   sideways whenever that product reaches 30, as it does with surf settings.
 * **On the ground** it prestrafes. Friction comes off the speed first, as in the engine
   (speed −= max(speed, sv_stopspeed)·sv_friction·tick interval), then
-  c* = max(wishspeed − sv_accelerate·wishspeed·tick interval, 0) with the wish speed cut to a third
+  c* = max(wishspeed − sv_accelerate·wishspeed·tick interval, 0) with the wish speed cut to 0.34 of it
   when ducked. Below c* the best is straight along the velocity, so a slow start just goes
   forward. A tick that jumps counts as air, because the engine leaves the ground before it moves.
 
@@ -256,23 +256,8 @@ that look smoother, every tick still gaining the most there is, with the path we
 "strafe": [ { "from": 300, "to": 340, "heading": 87.5, "swing": 5 } ]
 ```
 
-**Gain: a smooth swing** (the editor no longer makes these: replays smooth the camera on auto-strafe instead,
-at the full speed; timelines that have one still play it). A swing is still a zigzag: every tick turns the most there is (atan(30/speed)),
-one way or the other, so the yaw has a corner at each switch. With a `gain` as well (how much of the most
-speed gain to keep, 75 to 100 percent) the turn rate changes by at most a step a tick instead: it speeds up to
-the most, brakes in time to stop turning at ±swing, and goes on through zero to turn the other way, so the
-direction, and the view, which looks along it, follow a smooth curve. Turning less than the most takes the
-wish direction short of square to the velocity, some W besides A or D (the plugin sets forwardmove and
-sidemove to it), which adds less speed. 75 is the smoothest (the step a sine of that size needs); 100 is two
-whole turns a step, straight from one side's most to the other's: the most speed, the yaw zigzags as a plain
-swing's. The step for a gain g is that of "close to perfect" c = 1 − 2·√(1 − g/100), which keeps about
-1 − (1 − c)²/4 of the gain. It only smooths sweeps of more than about two ticks' turn (±5° at 1000 u/s is
-fine; at 300 u/s it takes ±17° or so), and only in the air. (A first version wrote `smooth`, how close to
-perfect from 0 to 100; it's read as the gain it keeps.)
-
-```json
-"strafe": [ { "from": 300, "to": 340, "heading": 87.5, "swing": 5, "gain": 90 } ]
-```
+A `gain` or `smooth` on a swing (older versions, which gave up speed to turn smoothly) is read and ignored,
+with a warning: the range now gains the most there is.
 
 Only the yaw input is chosen. Position and velocity still come from the engine
 alone, and the same state gives the same yaw, so runs stay bit-identical.
@@ -321,18 +306,8 @@ Written only when not the default (the editor's Settings, Camera).
 
 ## turns
 
-The curve turns the editor's Turn made, so it can show each as one block on the yaw row, open it in
-the Turn dialog again, or take it away. They only name a stretch: the yaw keyframes there are what
-plays, and nothing here is baked, so the run and its hash are the same with or without them.
-
-```json
-"turns": [ { "from": 140, "to": 181, "rate": -1.2, "shape": "linear" } ]
-```
-
-`to` is exclusive; `rate` is degrees per tick (positive turns left); `shape` is `linear` (constant
-speed) or `smooth` (ease in and out). Deleting ticks moves and cuts them as it does key ranges, and a
-new turn over part of one cuts it. Ticks inserted inside one (or inside an auto-strafe range) aren't
-part of it: it's split round them, and at its first tick they come before it.
+Older files can have it: names the editor gave to stretches of the yaw curve. It never played anything. It is ignored, and
+gone once the timeline is saved.
 
 ## ad_by_hand
 

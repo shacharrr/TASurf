@@ -18,16 +18,16 @@
 // left of the velocity, D otherwise (AutoStrafe_Side). With a swing it keeps the side it played the tick before
 // until the direction is that many degrees past the heading: fewer, longer sweeps, smoother to watch. At the max-gain angle each tick turns the velocity by up
 // to atan(30/speed) towards the heading, so it zigzags around it: straight, with the most speed. Same rule as
-// straight_sidemove() in tasurf/physics.py.
+// straight_side() in rust/movement/src/strafe.rs.
 //
 // Only the input is chosen; position and velocity are still the engine's alone, and
 // the same state gives the same yaw, so runs stay bit-identical. Same rule as
-// strafe_yaw() in tasurf/physics.py. Without a movement key or without speed, the
+// aim() in rust/movement/src/strafe.rs. Without a movement key or without speed, the
 // timeline's own yaw is played. Not modelled (the aim is then a little off, never
 // wrong): a surface's own friction (taken as 1), the landing slowdown (stamina).
 
 #define AIR_SPEED_CAP 30.0
-#define DUCK_SPEED_MULTIPLIER 0.33333334  // ducked on the ground: wish speed cropped to a third
+#define DUCK_SPEED_MULTIPLIER 0.34  // CS:S: ducked, the wish speed is cropped to this
 
 float StrafeCvar(ConVar &cv, const char[] name, float fallback)
 {
@@ -168,71 +168,6 @@ bool AutoStrafe_Side(int client, TickInput ti, float &sidemove)
 	}
 	sidemove = err > 0.0 ? -size : size;
 	return true;
-}
-
-// A smooth-swinging straight tick in the air: the direction sweeps the swing either side of the heading, its turn
-// rate changing by at most a step a tick (no corners in the yaw): it speeds up to the most a tick turns,
-// atan(30 / speed), brakes in time to stop turning at the edge of the sweep, and goes on through zero to turn the
-// other way. The step is what a sine of that size needs at strafeClose 0 (the smoothest, about three quarters of the
-// speed gain) and two whole turns at 1 (always the most turn: the most speed). Turning less than the most takes the
-// wish direction short of square to the velocity: some W besides A or D. The view stays along the velocity. Same
-// rule as smooth_swing_input() in tasurf/physics.py. False (play it as a straight tick) on the ground, without a
-// side key or without speed.
-bool AutoStrafe_Smooth(int client, TickInput ti, float &fmove, float &smove, float &yaw)
-{
-	if (!ti.strafeSmooth || ti.sidemove == 0.0 || (GetEntityFlags(client) & FL_ONGROUND))
-	{
-		return false;
-	}
-	float v[3];
-	GetEntPropVector(client, Prop_Data, "m_vecAbsVelocity", v);
-	float speed = SquareRoot(v[0] * v[0] + v[1] * v[1]);
-	if (speed < 1.0)
-	{
-		return false;
-	}
-	float size = FloatAbs(ti.sidemove), swing = ti.strafeSwing;
-	float dir = RadToDeg(Atan2(v[1], v[0]));
-	float d = WrapDegrees(dir - ti.strafeHeading);  // left of the heading: positive
-	float most = RadToDeg(ArcTangent(30.0 / speed));
-	float sine = most * most / swing;
-	if (sine > 2.0 * most)
-	{
-		sine = 2.0 * most;
-	}
-	float step = sine + ti.strafeClose * (2.0 * most - sine);  // up to two whole turns: one side's most to the other's
-	float way = g_LastSidemove > 0.0 ? -1.0 : (g_LastSidemove < 0.0 ? 1.0 : (d < 0.0 ? 1.0 : -1.0));  // 1: turning left (A)
-	float u = g_HavePrevStartYaw ? way * WrapDegrees(dir - g_PrevStartYaw) : 0.0;  // how fast, that way
-	float ahead = swing - way * d;  // to the edge it's turning towards
-	float faster = u + step < most ? u + step : most;
-	float w;
-	if (ahead >= faster + SmoothStop(faster, step))
-	{
-		w = faster;  // speed up: it can still stop in time
-	}
-	else if (u >= step && ahead >= u + SmoothStop(u, step))
-	{
-		w = u;  // hold a real turn
-	}
-	else
-	{
-		w = u - step;  // brake (a creep at the edge turns back)
-	}
-	w = w > most ? most : (w < -most ? -most : w);
-	float turn = way * w;  // this tick's turn, positive left
-	float cosT = (30.0 - speed * Tangent(DegToRad(FloatAbs(turn)))) / speed;
-	cosT = cosT > 1.0 ? 1.0 : (cosT < 0.0 ? 0.0 : cosT);
-	fmove = size * cosT;
-	smove = (turn > 0.0 ? -size : size) * SquareRoot(1.0 - cosT * cosT);
-	yaw = WrapDegrees(dir);
-	return true;
-}
-
-// how far a smooth swing still turns braking from w, a step a tick
-float SmoothStop(float w, float step)
-{
-	float n = w > 0.0 ? float(RoundToFloor(w / step)) : 0.0;
-	return n * w - step * n * (n + 1.0) / 2.0;
 }
 
 // atan2(y, x). ArcTangent2's documentation doesn't say which argument is which, so ask it once.

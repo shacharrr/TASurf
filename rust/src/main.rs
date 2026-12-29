@@ -1,4 +1,4 @@
-//! Command line: tasurf <command> ... (tasurf/__main__.py)
+//! Command line: tasurf <command> ...
 //!
 //!   bake          timeline JSON -> baked per-tick file (and copy into the game)
 //!   verify        compare run CSVs bit for bit (determinism check)
@@ -393,7 +393,7 @@ fn cmd_bake(args: &Args, cfg: &Config) -> u8 {
     status
 }
 
-/// found[-count:] as Python slices it.
+/// The last `count` found (as a slice [-count:] counts).
 fn last_n<T: Clone>(v: &[T], count: i64) -> Vec<T> {
     let n = v.len() as i64;
     let start = if count == 0 { 0 } else if count > 0 { (n - count).max(0) } else { (-count).min(n) };

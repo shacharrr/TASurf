@@ -1,10 +1,11 @@
 // Edit mode and record mode for the human player (tas_mode).
 //
-// Edit mode (the default, with the replay bot, tas_bot 1): you fly in noclip without
+// Edit mode (the default): you fly in noclip without
 // weapons, can't take damage and don't block anyone. Runs and previews play on the replay
 // bot (bot.sp), so you can watch from wherever you are. Record mode: you're a normal player
 // again (walking, without a weapon: 260, as the replay bot) for tas_record, e.g. a prestrafe or a
 // rough live run to start a timeline from. Editor requests wait while you're in record mode.
+// While a run plays on the bot, it passes through you in record mode too.
 //
 // Nothing here touches the player a run plays on: the replay bot, or you while you record.
 
@@ -21,21 +22,9 @@ bool g_HaveEditPos[MAXPLAYERS + 1];
 int g_FrozenUserId;                     // held still while a sped-up preview plays (preview.sp)
 MoveType g_FrozenMoveType;
 
-bool Mode_EditActive()
-{
-	return g_cvBot.BoolValue && g_Mode == Mode_Edit;
-}
-
 void Mode_Name(char[] out, int maxlen)
 {
-	if (!g_cvBot.BoolValue)
-	{
-		strcopy(out, maxlen, "off");
-	}
-	else
-	{
-		strcopy(out, maxlen, g_Mode == Mode_Edit ? "edit" : "record");
-	}
+	strcopy(out, maxlen, g_Mode == Mode_Edit ? "edit" : "record");
 }
 
 void Mode_OnClientPutInServer(int client)
@@ -61,7 +50,7 @@ void Mode_OnMapStart()
 // In edit mode you don't pick weapons up while flying around (they stay where they are).
 public Action Hook_WeaponCanUse(int client, int weapon)
 {
-	if (Mode_EditActive() && GetGameTime() > g_SpawnGrace[client])
+	if (g_Mode == Mode_Edit && GetGameTime() > g_SpawnGrace[client])
 	{
 		return Plugin_Handled;
 	}
@@ -73,7 +62,7 @@ bool Mode_IsFrozen(int client)
 	return g_FrozenUserId != 0 && GetClientUserId(client) == g_FrozenUserId;
 }
 
-// Make the human match the mode. changed: the mode (or tas_bot) just changed, so also undo
+// Make the human match the mode. changed: the mode just changed, so also undo
 // edit mode for record mode; otherwise record mode only takes away weapons (a respawn gives
 // some back), so you move as the replay bot does.
 void Mode_Apply(int client, bool changed)
@@ -86,7 +75,7 @@ void Mode_Apply(int client, bool changed)
 	{
 		return;  // a preview holds you still, or the run is playing on you
 	}
-	if (Mode_EditActive())
+	if (g_Mode == Mode_Edit)
 	{
 		if (GetEntityMoveType(client) != MOVETYPE_NOCLIP)
 		{
@@ -94,12 +83,6 @@ void Mode_Apply(int client, bool changed)
 		}
 		Weapons_Strip(client);
 		SetPropIfDifferent(client, Prop_Data, "m_takedamage", DAMAGE_NO);
-		int group = GetEntProp(client, Prop_Send, "m_CollisionGroup");
-		if (group != COLLISION_DEBRIS_TRIGGER)
-		{
-			g_HumanCollision[client] = group;
-			SetEntProp(client, Prop_Send, "m_CollisionGroup", COLLISION_DEBRIS_TRIGGER);
-		}
 	}
 	else
 	{
@@ -115,10 +98,40 @@ void Mode_Apply(int client, bool changed)
 			TeleportEntity(client, NULL_VECTOR, NULL_VECTOR, still);
 		}
 		SetPropIfDifferent(client, Prop_Data, "m_takedamage", DAMAGE_YES);
-		if (GetEntProp(client, Prop_Send, "m_CollisionGroup") == COLLISION_DEBRIS_TRIGGER)
-		{
-			SetEntProp(client, Prop_Send, "m_CollisionGroup", g_HumanCollision[client]);
-		}
+	}
+}
+
+// You're never in the replay bot's way: in edit mode, and in record mode while a run plays on the bot, it passes
+// through you. (Standing where a recording ended, you stopped the run that replayed it.)
+void Mode_ApplyCollision(int client)
+{
+	if (client <= 0 || !IsClientInGame(client) || IsFakeClient(client) || !IsPlayerAlive(client))
+	{
+		return;
+	}
+	bool through = g_Mode == Mode_Edit || g_RunState != Run_Idle;
+	if (g_RunState != Run_Idle && g_RunClient == client)
+	{
+		through = false;  // the run plays on you
+	}
+	int group = GetEntProp(client, Prop_Send, "m_CollisionGroup");
+	if (through && group != COLLISION_DEBRIS_TRIGGER)
+	{
+		g_HumanCollision[client] = group;
+		SetEntProp(client, Prop_Send, "m_CollisionGroup", COLLISION_DEBRIS_TRIGGER);
+	}
+	else if (!through && group == COLLISION_DEBRIS_TRIGGER)
+	{
+		SetEntProp(client, Prop_Send, "m_CollisionGroup", g_HumanCollision[client]);
+	}
+}
+
+// A run starts: before its first tick, not when Timer_Remote comes round.
+void Mode_RunStarts()
+{
+	for (int i = 1; i <= MaxClients; i++)
+	{
+		Mode_ApplyCollision(i);
 	}
 }
 
@@ -129,6 +142,7 @@ void Mode_ApplyAll(bool changed)
 		if (IsClientInGame(i) && !IsFakeClient(i))
 		{
 			Mode_Apply(i, changed);
+			Mode_ApplyCollision(i);
 		}
 	}
 }
@@ -137,7 +151,8 @@ void Mode_ApplyAll(bool changed)
 // round restart (which respawns everyone) puts you back where you were editing.
 void Mode_Tick(int human)
 {
-	if (!Mode_EditActive() || human <= 0 || !IsPlayerAlive(human))
+	Mode_ApplyCollision(human);
+	if (g_Mode != Mode_Edit || human <= 0 || !IsPlayerAlive(human))
 	{
 		return;
 	}
@@ -160,7 +175,7 @@ void Mode_OnSpawn(int client)
 public Action Timer_ModeSpawn(Handle timer, int userid)
 {
 	int client = GetClientOfUserId(userid);
-	if (client <= 0 || !IsClientInGame(client) || !IsPlayerAlive(client) || !Mode_EditActive())
+	if (client <= 0 || !IsClientInGame(client) || !IsPlayerAlive(client) || g_Mode != Mode_Edit)
 	{
 		return Plugin_Stop;
 	}
@@ -216,11 +231,6 @@ void Mode_Set(int mode, int human)
 public Action Cmd_Mode(int client, int args)
 {
 	int human = ResolveTarget(client);
-	if (!g_cvBot.BoolValue)
-	{
-		TAS_Print(client, "edit mode needs the replay bot (tas_bot 1). With tas_bot 0 you play normally and runs play on you.");
-		return Plugin_Handled;
-	}
 	int want = g_Mode == Mode_Edit ? Mode_Record : Mode_Edit;
 	if (args >= 1)
 	{
@@ -247,9 +257,4 @@ public Action Cmd_Mode(int client, int args)
 	}
 	Mode_Set(want, human);
 	return Plugin_Handled;
-}
-
-public void OnBotConVarChanged(ConVar convar, const char[] oldValue, const char[] newValue)
-{
-	Mode_ApplyAll(true);
 }

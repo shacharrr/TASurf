@@ -3054,6 +3054,7 @@ dependencies = [
  "lzma-rs",
  "serde_json",
  "sha2",
+ "tasurf-movement",
 ]
 
 [[package]]
@@ -3067,6 +3068,20 @@ dependencies = [
  "webview2-com",
  "windows-core",
 ]
+
+[[package]]
+name = "tasurf-bench"
+version = "1.1.0"
+dependencies = [
+ "serde_json",
+ "sha2",
+ "tasurf",
+ "tasurf-movement",
+]
+
+[[package]]
+name = "tasurf-movement"
+version = "1.1.0"
 
 [[package]]
 name = "tauri"
