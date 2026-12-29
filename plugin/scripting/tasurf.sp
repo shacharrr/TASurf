@@ -303,6 +303,7 @@ void Run_Begin(int client, int viewer)
 	g_RunSettings.Clear();
 	Settings_Snapshot(g_RunSettings);
 	g_RunState = Run_Settling;
+	Mode_RunStarts();
 	char on[64];
 	if (client != viewer)
 	{
