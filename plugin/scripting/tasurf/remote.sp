@@ -8,8 +8,7 @@
 // Every 0.25 s, while no run is playing (or while an editor preview is playing,
 // which the new request replaces), the plugin takes that file (renaming it to
 // request.taken first, so a newer one written meanwhile isn't lost), loads the
-// baked file and starts the run on the replay bot (or, with tas_bot 0, on the
-// first human player). When the run ends it writes requests/<id>.result:
+// baked file and starts the run on the replay bot. When the run ends it writes requests/<id>.result:
 //   status <run status>   ("superseded" when a newer request replaced it)
 //   csv <run csv file name>
 //   detail <comparison or error>
@@ -57,7 +56,7 @@ bool Remote_Ready(int human, int &runner, char[] why, int whylen)
 		strcopy(why, whylen, "you're recording (tas_record again saves it)");
 		return false;
 	}
-	if (g_cvBot.BoolValue && g_Mode == Mode_Record)
+	if (g_Mode == Mode_Record)
 	{
 		strcopy(why, whylen, "you're in record mode: type tas_mode edit in the game (requests wait until then)");
 		return false;
@@ -395,7 +394,7 @@ public Action Timer_Remote(Handle timer)
 	{
 		// "record from here": the timeline plays you to that tick, then you play and are recorded
 		Remote_EndPreview();
-		if (g_cvBot.BoolValue && g_Mode == Mode_Edit)
+		if (g_Mode == Mode_Edit)
 		{
 			Mode_Set(Mode_Record, target);
 		}
@@ -413,9 +412,9 @@ public Action Timer_Remote(Handle timer)
 		}
 		return Plugin_Continue;
 	}
-	if (g_ReqRender && (!Render_ValidFile(g_ReqRenderFile) || runner == target))
+	if (g_ReqRender && !Render_ValidFile(g_ReqRenderFile))
 	{
-		Remote_WriteResult(id, "error", "-", runner == target ? "a render plays on the replay bot: tas_bot 1" : "bad movie file name");
+		Remote_WriteResult(id, "error", "-", "bad movie file name");
 		Remote_EndPreview();
 		return Plugin_Continue;
 	}

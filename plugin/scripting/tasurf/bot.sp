@@ -89,11 +89,6 @@ void Bot_PrepareRun(int bot)
 // no round-win conditions between you), alive, and idle between runs.
 void Bot_Maintain(int human)
 {
-	if (!g_cvBot.BoolValue)
-	{
-		strcopy(g_BotStatus, sizeof(g_BotStatus), "off");
-		return;
-	}
 	if (g_NavMissing)
 	{
 		strcopy(g_BotStatus, sizeof(g_BotStatus), "reload-map");
@@ -155,24 +150,10 @@ void Bot_Maintain(int human)
 	strcopy(g_BotStatus, sizeof(g_BotStatus), "ready");
 }
 
-// Who plays runs and previews: the replay bot, or (tas_bot 0) you.
+// Who plays runs and previews: the replay bot. 0 and why while it can't.
 int Runner_Get(int human, char[] why, int whylen)
 {
 	why[0] = '\0';
-	if (!g_cvBot.BoolValue)
-	{
-		if (human <= 0)
-		{
-			strcopy(why, whylen, "no player in the game yet");
-			return 0;
-		}
-		if (!IsPlayerAlive(human))
-		{
-			strcopy(why, whylen, GetClientTeam(human) <= 1 ? "you're spectating: join a team" : "you're dead: respawn");
-			return 0;
-		}
-		return human;
-	}
 	if (g_NavMissing)
 	{
 		strcopy(why, whylen, "the map is being reloaded once so the replay bot can join (it had no .nav file)");
@@ -204,10 +185,6 @@ void Bot_OnMapStart()
 	g_BotUserId = 0;
 	g_BotAddedAt = -100.0;
 	g_NavMissing = false;
-	if (!g_cvBot.BoolValue)
-	{
-		return;
-	}
 	char map[PLATFORM_MAX_PATH], nav[PLATFORM_MAX_PATH];
 	GetCurrentMap(map, sizeof(map));
 	FormatEx(nav, sizeof(nav), "maps/%s.nav", map);
@@ -224,7 +201,7 @@ void Bot_OnMapStart()
 	}
 	else
 	{
-		PrintToServer("[TAS] couldn't write %s: the replay bot can't join on this map. tas_bot 0 plays runs on you instead.", nav);
+		PrintToServer("[TAS] couldn't write %s: the replay bot can't join on this map.", nav);
 	}
 }
 
@@ -240,10 +217,7 @@ void Bot_OnMapEnd()
 {
 	// No bots by quota on the next map: if it has no .nav, a quota bot would make CS:S
 	// start generating one. TASurf adds its bot itself once the map is ready.
-	if (g_cvBot.BoolValue)
-	{
-		SetCvarIfDifferent("bot_quota", "0");
-	}
+	SetCvarIfDifferent("bot_quota", "0");
 }
 
 void NavFloat(File f, float v)

@@ -103,8 +103,6 @@ ConVar g_cvRecordLeadIn;
 ConVar g_cvViewFollow;
 ConVar g_cvDrawGhost;
 ConVar g_cvPreviewTimescale;
-ConVar g_cvPreviewLockView;
-ConVar g_cvBot;
 ConVar g_cvDrawBox;
 ConVar g_cvSessionCfg;
 ConVar g_cvBotName;
@@ -115,7 +113,7 @@ bool g_Preview;  // the run in progress is a fast preview (preview.sp)
 int g_LastButtons;  // the buttons the run's last tick played (after auto bhop and a straight range's A or D)
 float g_LastSidemove;  // and its sidemove (a straight range's swing keeps that side); 0 before the first tick
 
-// What the human player is doing (mode.sp). Edit mode needs the replay bot (tas_bot 1).
+// What the human player is doing (mode.sp).
 enum
 {
 	Mode_Edit = 0,    // noclip, no weapons, no damage; runs and previews play on the replay bot
