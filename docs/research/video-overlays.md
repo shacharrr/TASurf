@@ -11,7 +11,7 @@ graph, mini map, timer and stage text are drawn by the page: the Export preview 
 page packs each frame (`Overlay.pack`), the back end unpacks it into FFmpeg, and FFmpeg lays it over SVR's movie. SVR
 records at CRF 8 or better then, since the movie is encoded twice. If anything fails, SVR's movie is kept and the page says why.
 
-SVR ships FFmpeg's libraries but not `ffmpeg.exe`, so FFmpeg is needed on the PC (`winget install ffmpeg`), only for
+SVR ships FFmpeg's libraries but not `ffmpeg.exe`, so FFmpeg is needed on the PC (`winget install ffmpeg`, or the button on the Export page), only for
 these overlays.
 
 Frame `i` of the video shows tick `(i / fps - delay) / tick interval`. The delay is SVR's own setting for its speed number.

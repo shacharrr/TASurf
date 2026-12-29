@@ -33,6 +33,14 @@
   Delete "$INSTDIR\LICENSE"
   ${If} $DeleteAppDataCheckboxState = 1
     Delete "$INSTDIR\tasurf.local.json"
+    ; the SVRs the app installed (svr.rs); anything else in third_party stays
+    FindFirst $R0 $R1 "$INSTDIR\third_party\svr-*"
+    ${DoWhile} $R1 != ""
+      RMDir /r "$INSTDIR\third_party\$R1"
+      FindNext $R0 $R1
+    ${Loop}
+    FindClose $R0
+    RMDir "$INSTDIR\third_party"
   ${EndIf}
   RMDir "$INSTDIR"
 !macroend

@@ -1602,7 +1602,7 @@ fn handle_post(ed: &Editor, path: &str, raw: &[u8]) -> Option<Api<Value>> {
         py::loads(&String::from_utf8_lossy(raw))
     };
     let known = ["/api/update", "/api/op", "/api/state", "/api/save", "/api/run", "/api/preview", "/api/record", "/api/draw", "/api/changemap", "/api/import", "/api/create",
-        "/api/setup", "/api/launch", "/api/browse", "/api/render", "/api/render/settings", "/api/render/open", "/api/render/events",
+        "/api/setup", "/api/launch", "/api/svr/install", "/api/ffmpeg/install", "/api/browse", "/api/render", "/api/render/settings", "/api/render/open", "/api/render/events",
         "/api/render/overlaid"];
     if !known.contains(&path) {
         return match parsed {
@@ -1642,6 +1642,9 @@ fn handle_post(ed: &Editor, path: &str, raw: &[u8]) -> Option<Api<Value>> {
                 ed.reload(crate::launch::timelines_dir(), config::load());
                 r.map(|_| crate::launch::status())
             }
+            // the page asked first (svr.rs)
+            "/api/svr/install" => crate::launch::install_svr().map(|_| crate::launch::status()),
+            "/api/ffmpeg/install" => crate::svr::ffmpeg_terminal().map(|_| json!({"error": null})),
             // the desktop app: rendering runs to video with SVR (render.rs)
             "/api/render/settings" => crate::render::save(body).map(|_| crate::render::status()),
             "/api/render/events" => crate::render::save_events(body).map(|_| json!({"error": null})),

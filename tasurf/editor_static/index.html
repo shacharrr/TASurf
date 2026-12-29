@@ -480,6 +480,9 @@
   #evedit input[type=text] { width: 130px; } #evedit input[type=number] { width: 72px; }
   .xmain .seg, .field.wide { display: flex; } .xmain .seg button { flex: 1; } .field.wide input:not([type=checkbox]) { flex: 1; width: 0; }
   #rgo { margin-top: 4px; }
+  #x_need:empty { display: none; } #x_need { display: grid; gap: 6px; }
+  #x_need > div { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px; background: var(--list); color: var(--warn); } #x_need span { flex: 1; }
+  #svrdlg { width: 460px; } #su_checks .check button { margin-left: 6px; height: 22px; padding: 0 8px; }
   #x_more .pc { flex-wrap: wrap; } #x_more select { max-width: 100%; }
   #x_form input[type=color] { width: 34px; height: 24px; padding: 0 2px; }
   .rgrp { margin-top: 6px; color: var(--text); font-size: var(--fs-sm); font-weight: 600; } .rgrp:first-child { margin-top: 0; }
@@ -690,6 +693,12 @@
   </section>
 </div>
 
+<dialog id="svrdlg">
+  <div class="dlghead" id="svrtitle"></div>
+  <div class="dlgbody"><div id="svrtext"></div><div class="note" id="svrmsg"></div></div>
+  <div class="dlgfoot"><button type="button" id="svrcancel">Cancel</button><button type="button" id="svrskip">Start without SVR</button><button type="button" id="svrold"></button><button type="button" id="svrgo" class="primary"></button></div>
+</dialog>
+
 <dialog id="newdlg"><form id="newform">
   <div class="dlghead" id="newtitle">New timeline</div>
   <div id="newgame"><span class="pl">In the game, on</span><select id="newon" class="grow1" title="The maps the game has"></select><button type="button" id="newgogame"></button></div>
@@ -739,6 +748,7 @@
         <div class="prow"><span class="pl">Name</span><span class="field wide"><input id="x_name" type="text" spellcheck="false" maxlength="68"
           title="The video's name: letters, digits, - _ and . (a space becomes _). Empty: the timeline's"><span class="u" id="x_ext">.mp4</span></span></div>
         <div class="note" id="x_namenote"></div>
+        <div id="x_need"></div>
         <button id="rgo" class="primary big" title="Save, bake, and record the run in the game"><i data-ic="record"></i>Render video</button>
         <div class="note" id="rstate"></div>
       </div>
@@ -917,7 +927,8 @@
       </div>
       <h3>SVR</h3>
       <p class="hint">Recording uses SVR (Source Video Render, <a href="https://github.com/crashfort/SourceDemoRender">github.com/crashfort/SourceDemoRender</a>),
-        installed separately. TASurf writes its settings as SVR's profile <code>data/profiles/tasurf.ini</code> before each render.</p>
+        which TASurf can install for you: it asks when SVR is missing or a newer version is out. A game update can break an old SVR. You can also start the game
+        without SVR, to edit but not to record. TASurf writes its settings as SVR's profile <code>data/profiles/tasurf.ini</code> before each render.</p>
     </div>
   </div>
 </aside>
@@ -3809,12 +3820,32 @@ async function exportRefresh() {
   renderFill(RENDER.st.settings);
   $("rsize").textContent = RENDER.st.size;
   $("x_out").textContent = RENDER.st.videos ? `Kept in ${RENDER.st.videos}` : "";
-  renderJob(RENDER.st.job); renderVideos(RENDER.st.video_list);
+  renderNeeds(); renderJob(RENDER.st.job); renderVideos(RENDER.st.video_list);
+  if (!RENDER.st.svr.newest) setTimeout(renderLook, 4000);  // GitHub is being asked
   if (RENDER.st.job && ["rendering", "encoding", "overlays"].includes(RENDER.st.job.state)) renderPoll();  // the page was loaded again meanwhile
   if (RENDER.nameFor !== S.name) { $("x_name").value = ""; RENDER.nameFor = S.name; }  // another timeline: its own name
   videoNameShow();
   PV3.t = S.tick; pvDraw();  // the preview starts at the editor's tick
 }
+// What a video needs and isn't there, with a button that installs it: SVR, and FFmpeg for the overlays drawn on the video.
+function renderNeeds() {
+  const st = RENDER.st, svr = Start.svrNeed(st.svr), ff = !st.ffmpeg && Overlay.NAMES.some(n => $("r_ov_" + n).checked);
+  $("x_need").innerHTML = (svr ? `<div><span>${esc(svr.short)}</span><button type="button" data-need="svr">${svr.button}</button></div>` : "") +
+    (ff ? `<div><span>The overlays need FFmpeg${RENDER.ffWait ? ". Finish in the terminal that opened" : ""}</span><button type="button" data-need="ffmpeg">Install FFmpeg</button></div>` : "");
+}
+async function renderLook() {  // is it there now?
+  if (PAGE.cur !== "export") return;
+  try { const st = await api("/api/render"); Object.assign(RENDER.st, { svr: st.svr, ffmpeg: st.ffmpeg }); } catch (e) { return; }
+  if (RENDER.st.ffmpeg) { clearInterval(RENDER.ffWait); RENDER.ffWait = 0; }
+  renderNeeds();
+}
+$("x_need").onclick = async e => {
+  const what = e.target.dataset.need; if (!what) return;
+  if (what === "svr") { await Start.askSvr(RENDER.st.svr, false); renderLook(); return; }
+  const r = await api("/api/ffmpeg/install", {}); if (r.error) { status(r.error, "bad"); return; }
+  clearInterval(RENDER.ffWait); RENDER.ffWait = setInterval(renderLook, 3000); renderNeeds();
+};
+window.addEventListener("focus", () => { if (RENDER.ready) renderLook(); });
 async function renderSave() {
   try { const r = await api("/api/render/settings", renderForm()); if (r.error) throw new Error(r.error); RENDER.st = r; return true; }
   catch (e) { $("rstate").className = "note bad"; $("rstate").textContent = e.message; return false; }
@@ -3871,7 +3902,7 @@ function renderPoll() {
     }
   }, 700);
 }
-function renderChanged() { renderShow(); renderSave(); pvDraw(); videoNameShow(); }
+function renderChanged() { renderShow(); renderNeeds(); renderSave(); pvDraw(); videoNameShow(); }
 $("x_for").onclick = e => {
   const to = e.target.dataset.for; if (!to || (to === "edit") === ($("r_encoder").value === "dnxhr")) return;
   $("r_encoder").value = to === "edit" ? "dnxhr" : "libx264"; $("r_container").value = to === "edit" ? "mov" : "mp4";

@@ -290,6 +290,7 @@ pub fn status() -> Value {
         "settings": settings(),
         "choices": {"encoder": ENCODERS, "container": CONTAINERS, "preset": PRESETS, "dnxhr_profile": DNXHR,
                     "velo_style": STYLES, "velo_weight": WEIGHTS, "velo_anchor": ANCHORS, "velo_length": LENGTHS},
+        "svr": launch::svr_status(),
         "svr_dir": svr_dir().map(|d| d.display().to_string().replace('\\', "/")),
         "size": format!("{} × {}", ls.width, ls.height),
         "videos": launch::videos_dir().display().to_string().replace('\\', "/"),
@@ -306,7 +307,7 @@ fn svr_dir() -> Option<PathBuf> {
 }
 
 /// Is SVR in the game that's running? (Its module in the process: tasklist /M.)
-fn svr_in_game() -> bool {
+pub fn svr_in_game() -> bool {
     if !cfg!(windows) {
         return false;
     }
@@ -365,12 +366,12 @@ pub fn prepare(timeline: &str, video: &str, path: Option<&str>) -> Result<(Strin
     if matches!(job().map(|j| j.state), Some(ref s) if ["rendering", "encoding", "overlays"].contains(&s.as_str())) {
         return Err("a render is under way already".into());
     }
-    let svr = svr_dir().ok_or("SVR wasn't found: pick its folder under Game setup, on the start screen")?;
+    let svr = svr_dir().ok_or("SVR isn't installed: it records the videos")?;
     if !launch::game_running() {
         return Err("the game isn't running: press Start at the top".into());
     }
     if !svr_in_game() {
-        return Err("the game wasn't started through SVR, so it can't record: close it and start it from TASurf".into());
+        return Err("the game is running without SVR, so it can't record: close it and start it again from TASurf, with SVR".into());
     }
     let s = settings();
     if overlaid(&s) && ffmpeg().is_none() {

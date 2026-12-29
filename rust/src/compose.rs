@@ -34,7 +34,13 @@ pub fn ffmpeg(set: Option<&str>) -> Option<PathBuf> {
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
     let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
     if let Some(d) = env("LOCALAPPDATA") {
-        dirs.push(d.join("Microsoft").join("WinGet").join("Links"));
+        let winget = d.join("Microsoft").join("WinGet");
+        dirs.push(winget.join("Links"));
+        // where it can't make links, it leaves the program in its package's folder: Gyan.FFmpeg_…/ffmpeg-…/bin
+        let inside = |p: PathBuf| std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path());
+        for p in inside(winget.join("Packages")).filter(|p| p.file_name().map_or(false, |n| n.to_string_lossy().contains("FFmpeg"))) {
+            dirs.extend(inside(p).map(|v| v.join("bin")));
+        }
     }
     if let Some(d) = env("USERPROFILE") {
         dirs.push(d.join("scoop").join("shims"));

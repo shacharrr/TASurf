@@ -13,8 +13,10 @@ _Automatically runs CS:S on `-insecure` to minimize VAC danger._
 * **Metamod:Source** and **SourceMod**, see https://www.sourcemod.net/downloads.php?branch=stable for installation
   (tested with Metamod:Source 1.12.0-git1227 and SourceMod 1.12.0-git7255).
 
-* **SVR** (Source Video Render) by Crashfort,
-  https://github.com/crashfort/SourceDemoRender/releases/latest.
+TASurf offers to install these two when they're missing; you can also do it yourself:
+* **SVR** (Source Video Render) by Crashfort, for recording videos,
+  https://github.com/crashfort/SourceDemoRender/releases/latest. TASurf also says when a newer version is out: a game
+  update can break an old one. Without SVR you can start the game and edit, but not record.
 * **FFmpeg**, only for keys, speed graph, mini map, timer and stage text on exported videos: `winget install ffmpeg` in a terminal.
 
 **2. TASurf:**
@@ -271,7 +273,7 @@ tasurf install
 ```
 
 **Launch options.** With the desktop app you don't need any: it starts the game itself (see **Desktop app**),
-through SVR, which adds `-insecure` (no VAC for that session) and `-console`. Without the app, set CS:S launch
+through SVR (or without it, the same way), with `-insecure` (no VAC for that session) and `-console`. Without the app, set CS:S launch
 options in Steam to `-insecure -console` while you use TASurf, and remove them before playing on public servers.
 
 ### Desktop app

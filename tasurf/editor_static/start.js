@@ -60,7 +60,7 @@ const Start = (() => {
     const st = SETUP.st;
     if (S.game && S.game.ok || !st || SETUP.busy) return { play: false, why: "" };  // it's up (it follows the timeline's map), or on its way
     if (st.game_running) return { play: false, why: "CS:S is running without TASurf. Close it to start it from here." };
-    const need = st.checks.filter(c => !c.ok).map(c => c.label);
+    const need = st.checks.filter(c => !c.ok && c.id !== "svr").map(c => c.label);  // without SVR it can start too: launch() asks
     if (need.length) return { play: false, why: `To start the game, TASurf needs: ${need.join(", ")}. See Game setup.` };
     if (!mapInGame(t.map)) return { play: false, why: `The game doesn't have ${t.map || "this timeline's map"}.` };
     return { play: true, why: "" };
@@ -250,9 +250,11 @@ const Start = (() => {
     $("su_size").hidden = $("su_preset").value !== "custom";
     const ok = st.checks.every(c => c.ok);
     $("su_checks").innerHTML = st.checks.map(c => `<div class="check"><i class="${c.ok ? "ok" : "bad"}">${icon(c.ok ? "check" : "x")}</i>` +
-      `<span><b>${esc(c.label)}</b> ${linkify(c.detail)}</span></div>`).join("");
+      `<span><b>${esc(c.label)}</b> ${linkify(c.detail)}${c.id === "svr" && !c.ok ? `<button type="button" data-svr>${svrNeed(st.svr).button}</button>` : ""}</span></div>`).join("");
     $("su_sum").innerHTML = ok ? `<span class="pos">ready</span>` : `<span class="neg">needs you</span>`;
-    if (first && !ok) $("gamesetup").classList.remove("closed");
+    if (!ok && (first || SETUP.ok)) $("gamesetup").classList.remove("closed");
+    SETUP.ok = ok;
+    if (first && !st.svr.newest) setTimeout(setupRefresh, 4000);  // GitHub is being asked for the newest SVR
     renderPicked(); renderGameRow();
   }
   function setupForm() {
@@ -266,13 +268,62 @@ const Start = (() => {
     try { setupFill(await ask("/api/setup", setupForm())); setupError(""); await refresh(); }  // another project: other timelines
     catch (e) { setupError(e.message); }
   }
+  // SVR records the videos, and an old one can stop the game from starting: installed or updated here, after a yes.
+  const mb = n => Math.round(n / 1048576);
+  /** What's wrong with SVR (the status' svr), in words, or null. */
+  function svrNeed(svr) {
+    const v = svr.newest ? ` ${svr.newest}` : "", more = " It goes in TASurf's own folder.";
+    return { missing: { title: "SVR isn't installed", button: "Install SVR", short: "Videos need SVR, which isn't installed",
+        text: `SVR records your videos. Install version${v || " the newest"} now? It's about 50 MB.${more}` },
+      incomplete: { title: "SVR has files missing", button: "Install again", short: "SVR has files missing",
+        text: `Install SVR${v} again? It's about 50 MB.${more}` },
+      outdated: { title: `SVR ${svr.newest} is out`, button: "Update SVR", short: `SVR ${svr.version} is old: ${svr.newest} is out`,
+        text: `You have version ${svr.version}. An old SVR can stop the game from starting after a game update. Install version ${svr.newest} now? It's about 50 MB.${more} The one you have stays as it is.` } }[svr.state] || null;
+  }
+  /** Asks about SVR. skip: starting the game without it is a choice. Gives "ok" (installed), "skip", "old" (start with the one there is) or "" (no). */
+  function askSvr(svr, skip) {
+    const need = svrNeed(svr), d = $("svrdlg"); if (!need) return Promise.resolve("ok");
+    if (d.open) return Promise.resolve("");
+    const text = (msg, bad) => { $("svrmsg").textContent = msg; $("svrmsg").className = "note" + (bad ? " bad" : ""); };
+    $("svrtitle").textContent = need.title; $("svrtext").textContent = need.text + (skip ? " Without it you can edit, but not record." : ""); text("");
+    $("svrgo").textContent = need.button; $("svrgo").disabled = false; $("svrskip").hidden = !skip;
+    $("svrold").hidden = !skip || svr.state !== "outdated"; $("svrold").textContent = `Start with ${svr.version}`;
+    return new Promise(done => {
+      let how = "", poll = 0;
+      const look = async () => {
+        const st = await setupRefresh(), i = st && st.svr.install; if (!i || !d.open) return;
+        if (i.state === "downloading") text(`Downloading… ${mb(i.bytes)} MB`);
+        else if (i.state === "extracting") text("Extracting…");
+        else {
+          clearInterval(poll); poll = 0; $("svrgo").disabled = false;
+          if (i.state === "done") { how = "ok"; d.close(); status(`SVR ${st.svr.version || ""} is installed`, "good"); }
+          else { text(i.error || "It didn't install.", true); $("svrgo").textContent = "Try again"; }
+        }
+      };
+      const follow = () => { $("svrgo").disabled = true; clearInterval(poll); poll = setInterval(look, 500); };
+      $("svrgo").onclick = async () => { text("Downloading…"); follow(); try { await ask("/api/svr/install", {}); } catch (e) { clearInterval(poll); $("svrgo").disabled = false; text(e.message, true); } };
+      $("svrskip").onclick = () => { how = "skip"; d.close(); };
+      $("svrold").onclick = () => { how = "old"; d.close(); };
+      $("svrcancel").onclick = () => d.close();
+      d.onclose = () => { clearInterval(poll); done(how); };
+      if (["downloading", "extracting"].includes(svr.install.state)) follow();  // closed meanwhile: it went on
+      d.showModal();
+    });
+  }
   /** Starts the game on a map, through SVR, with SourceMod on for that session only. The game's chip follows it. */
   async function launch(map) {
-    if (!SETUP.st && !await setupRefresh()) return;
+    if (!await setupRefresh()) return;
+    let how = "ok";
+    if (svrNeed(SETUP.st.svr)) {
+      const was = SETUP.st.svr.state;  // asked once while TASurf is open
+      how = SETUP.svrFor === was ? SETUP.svrHow : await askSvr(SETUP.st.svr, true);
+      if (!how) return;
+      if (how !== "ok") Object.assign(SETUP, { svrFor: was, svrHow: how });
+    }
     Object.assign(SETUP, { busy: true, error: "", log: ["getting ready"] });
     renderGameChips(); renderPicked();
     const failed = msg => { Object.assign(SETUP, { busy: false, error: msg }); setupError(msg); status(`the game didn't start: ${msg}`, "bad"); renderGameChips(); renderPicked(); };
-    try { setupFill(await ask("/api/launch", { ...setupForm(), map: mapInGame(map) || map })); }
+    try { setupFill(await ask("/api/launch", { ...setupForm(), map: mapInGame(map) || map, without_svr: how === "skip" })); }
     catch (e) { failed(e.message); return; }
     clearInterval(SETUP.poll);
     SETUP.poll = setInterval(async () => {
@@ -315,6 +366,7 @@ const Start = (() => {
   $("openonly").onclick = () => openPicked(false);
   $("exportfile").onclick = async () => { if (await open(ST.picked)) showPage("export"); };
   $("dupfile").onclick = () => openNew(ST.picked);
+  $("su_checks").onclick = e => { if (e.target.dataset.svr !== undefined) askSvr(SETUP.st.svr, false); };
   $("gamesetup").querySelector("header").onclick = () => $("gamesetup").classList.toggle("closed");
   $("newsources").addEventListener("click", e => { const b = e.target.closest("[data-source]"); if (b) { NEW.source = b.dataset.source; renderSources(); } });
   $("newname").oninput = () => { NEW.named = true; newError(""); };
@@ -344,5 +396,5 @@ const Start = (() => {
   setInterval(() => { if ($("newdlg").open) refresh(); }, 3000);  // what you capture in the game meanwhile shows up
   setInterval(() => { if (PAGE.cur !== "start") loadList().catch(() => { /* the game's state says so */ }); }, 15000);
 
-  return { show, loadList, refresh, setupRefresh, startGame, openNew, copy: name => openNew(name), setup: SETUP };
+  return { show, loadList, refresh, setupRefresh, startGame, svrNeed, askSvr, openNew, copy: name => openNew(name), setup: SETUP };
 })();
