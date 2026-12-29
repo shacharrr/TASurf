@@ -5,7 +5,7 @@
 //! fired, ...) and are not checked.
 
 use tasurf_movement::math::Vec3;
-use tasurf_movement::player::{accelerate, wish, Command, Player, Settings, AIR_SPEED_CAP};
+use tasurf_movement::player::{wish, Command, Player, Settings, AIR_SPEED_CAP};
 use tasurf_movement::world::World;
 
 use crate::buttons::IN_DUCK;
@@ -256,41 +256,4 @@ pub fn check_run(run: &RunCsv) -> Result<CheckReport, String> {
         }
     }
     Ok(rep)
-}
-
-// --------------------------------------------------------------------------
-// the best yaw, for the editor
-
-/// Horizontal speed after a tick of air acceleration.
-pub fn speed_after(vx: f64, vy: f64, yaw: f64, fmove: f64, smove: f64, p: &AirParams) -> f64 {
-    let (wishdir, wishspeed) = wish(yaw, fmove, smove, p.maxspeed);
-    let mut vel = [vx, vy, 0.0];
-    accelerate(&mut vel, wishdir, wishspeed.min(AIR_SPEED_CAP), p.airaccelerate * wishspeed * p.dt);
-    py::hypot(vel[0], vel[1])
-}
-
-/// Yaw that maximises horizontal speed after one tick of air acceleration, for the
-/// given (pre-tick) velocity and held movement keys: c* = max(30 - A, 0) with
-/// A = airaccelerate * wishspeed * dt. Of the two such yaws, the one nearest
-/// current_yaw, unwrapped near it. Returns (yaw, speed with it, speed with
-/// current_yaw), or None when no movement key is held.
-pub fn best_yaw(vx: f64, vy: f64, fmove: f64, smove: f64, p: &AirParams, current_yaw: f64) -> Option<(f64, f64, f64)> {
-    if fmove == 0.0 && smove == 0.0 {
-        return None;
-    }
-    let speed = py::hypot(vx, vy);
-    let (_, wishspeed) = wish(0.0, fmove, smove, p.maxspeed);
-    let accel = p.airaccelerate * wishspeed * p.dt;
-    let c_star = (AIR_SPEED_CAP - accel).max(0.0);
-    let phi = if speed > 0.0 { (c_star / speed).min(1.0).acos().to_degrees() } else { 0.0 };
-    let theta = vy.atan2(vx).to_degrees();
-    let delta = (-smove).atan2(fmove).to_degrees(); // wish direction relative to the view yaw
-    let near = |a: f64| a + 360.0 * py::round_int((current_yaw - a) / 360.0);
-    let gain = |yaw: f64| speed_after(vx, vy, yaw, fmove, smove, p);
-    // two yaws that gain as much, to a rounding: the nearer one
-    let (a, b) = (near(theta + phi - delta), near(theta - phi - delta));
-    let as_good = (gain(a) - gain(b)).abs() < 1e-9;
-    let a_better = if as_good { (a - current_yaw).abs() <= (b - current_yaw).abs() } else { gain(a) > gain(b) };
-    let best = if a_better { a } else { b };
-    Some((best, gain(best), gain(current_yaw)))
 }

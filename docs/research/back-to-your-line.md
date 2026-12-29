@@ -14,13 +14,13 @@ change early on spoils what comes later, and repairing it by hand means moving e
 1. **Steer from the velocity instead of keys.** Follows any edit, but it was slower on ramps (`steering-benchmark.md`).
 2. **Turn every later key by the same angle.** Right in open air, where there is nothing to hit. On a surf map the next
    ramp doesn't turn with you.
-3. **Search the yaw of a stretch after the edit so that it passes the old line's gate**, as Faster yaw does (16 u, 3
+3. **Search the yaw of a stretch after the edit so that it passes the old line's gate**, as Most speed does (16 u, 3
    degrees, the fastest way through). It gets near the line, but at another speed and another tick.
 4. **Chosen: search that stretch so that its last tick ends where the old line was on that tick, going the same way as
    fast.** What comes after then needs no change, and no ticks move.
 
 What 4 minimises is the distance to the old line's position plus the difference in velocity times half a second. A
-quarter or a whole second gave about the same. The search is the one Faster yaw uses, with 2000 tries.
+quarter or a whole second gave about the same. The search is the one Most speed uses, with 2000 tries.
 
 ## Measured
 

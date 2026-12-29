@@ -1407,8 +1407,8 @@ pub fn strafe_towards(edits: &Edits, first: i64, end: i64, heading: f64, swing: 
 /// before first and from last on stays as it was. With a key to hold, it's held on all of them, the other movement keys
 /// are let go and auto-strafe there ends; without one, auto-strafe there isn't allowed.
 pub fn set_yaw(edits: &Edits, first: i64, last: i64, points: &[(i64, f64)], hold: Option<&str>) -> Res<Edits> {
-    if !(0 <= first && first < last && last <= edits.length - 1) {
-        return err(format!("yaw: needs 0 <= from < to <= {}", edits.length - 1));
+    if !(0 <= first && first < last && last <= edits.length) {
+        return err(format!("yaw: needs 0 <= from < to <= {}", edits.length));
     }
     let rising = points.windows(2).all(|w| w[0].0 < w[1].0);
     if points.first().map(|p| p.0) != Some(first) || points[points.len() - 1].0 >= last || !rising {
@@ -1427,11 +1427,11 @@ pub fn set_yaw(edits: &Edits, first: i64, last: i64, points: &[(i64, f64)], hold
         }
     }
     let yaw = &edits.yaw;
-    let mut pinned = pin(yaw, Some(last), Side::After, yaw)?;
+    let mut pinned = if last < edits.length { pin(yaw, Some(last), Side::After, yaw)? } else { yaw.clone() };
     if first > 0 {
         pinned = pin(&pinned, Some(first - 1), Side::Before, yaw)?;
     }
-    let mut out: Vec<TK> = pinned.into_iter().filter(|k| !(first <= k.tick && k.tick < last)).collect();
+    let mut out: Vec<TK> = pinned.into_iter().filter(|k| k.tick < first || last <= k.tick).collect();
     out.extend(points.iter().map(|&(t, v)| TK::new(t, v, "linear")));
     Ok(Edits { yaw: sorted_track(out), keys, strafe, ..edits.clone() })
 }

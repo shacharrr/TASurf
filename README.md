@@ -125,16 +125,21 @@ recording on from that tick: everything before it stays as you edited it, and th
 new part comes in as keyframes and key ranges, checked to be exact. It's undoable,
 like any edit. (_This part is temporary and would become `saveloc` type_)
 
-**Faster yaw** (above the timeline): drag over the tick ruler to select a ramp or turn, and TASurf looks for a faster yaw
-there. It keeps your keys and ends in the same place going the same way, and says the speed and time gained. The result is
-ordinary yaw keyframes you can change, and Ctrl+Z takes it back. It needs a preview or run of the timeline first. What it
-gains, measured: [docs/research/steering-benchmark.md](docs/research/steering-benchmark.md).
+**Moves.** The list on the left of the editor is the run cut into its ramps, the air between them and the ground, with the
+speed going in and out of each. Click one (or select any ticks) to change it as one thing. The new line shows on the path at
+once, for you to keep or discard, and it's ordinary yaw keyframes and keys, so you can still change any tick by hand.
+How moves are found and turns are made: [docs/research/moves.md](docs/research/moves.md).
 
-**Back to my line** (beside it): yaw keyframes are absolute angles, so an edit early on spoils the ramps after it. Select
-about 100 ticks after your edit, and TASurf aims them so the last one ends where your line was before your edits, going the
-same way as fast. What comes after then plays as it did, for as long as nothing else throws it off. If there's no way back
-in those ticks it changes nothing and says so. Your edits are the ones since you opened the timeline, ran it or took a
-Faster yaw. What it saves, measured: [docs/research/back-to-your-line.md](docs/research/back-to-your-line.md).
+* **Turn**: how far to turn. With one key, A or D is held to match and the yaw turns evenly; with swings, auto-strafe picks
+  A or D each tick. The better one is picked until you pick.
+* **Most speed** looks for a faster yaw with the same keys that ends in the same place going the same way. What it gains,
+  measured: [docs/research/steering-benchmark.md](docs/research/steering-benchmark.md).
+* **Back to my line**: yaw keyframes are absolute angles, so an edit early on spoils the ramps after it. Select about 100
+  ticks after your edit, and they're aimed so the last one ends where your line was before it, going the same way as fast.
+  If there's no way back in those ticks it changes nothing and says so. What it saves, measured:
+  [docs/research/back-to-your-line.md](docs/research/back-to-your-line.md).
+
+They need a preview or run of the timeline first.
 
 Recording also saves its start as `starts/<name>.json`, so you can write a
 timeline from the same spot. Recordings stop automatically after
@@ -220,7 +225,7 @@ docs/timeline-format.md     timeline JSON reference
 docs/file-formats.md        baked file, start file, run CSV and metadata formats
 docs/design.md              determinism model, reset sequence, known limits, later milestones
 timelines/example_surf.json example timeline for surf_beginner
-tasurf/editor_static/       the editor page (index.html), its 3D view (view3d.js) and prediction (predict.js, movement.wasm)
+tasurf/editor_static/       the editor page (index.html), its Moves panel (moves.js, panel.js), 3D view (view3d.js) and prediction (predict.js, movement.wasm)
 tests/                      the prediction against recorded runs (Node), and those runs cut small
 rust/                       the back end: baker, checks, editor server, command line
   src/                      one module per job: timeline.rs, interp.rs, bake.rs, editdoc.rs, editor.rs, ...

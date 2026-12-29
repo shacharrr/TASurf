@@ -229,7 +229,7 @@ fn yaw_points_leave_the_ticks_outside_alone() {
         let yaw: Vec<Value> = edits["yaw"].as_array().unwrap().iter().map(|k| json!([k[0], k[1], kind])).collect();
         let edits = with(&edits, json!({ "yaw": yaw }));
         let old = play(&doc, &edits);
-        for (a, b) in [(0, 25), (7, 58), (30, 60), (45, 119)] {
+        for (a, b) in [(0, 25), (7, 58), (30, 60), (45, 119), (45, 120)] {
             let points: Vec<(usize, f64)> = (a..b).step_by(10).map(|t| (t, 100.0 + t as f64)).collect();
             let new = play(&doc, &op(&edits, json!({"op": "yaw", "from": a, "to": b, "points": points})));
             (a..=points.last().unwrap().0).for_each(|t| near(wrap_degrees(new[t].yaw - 100.0 - t as f64), 0.0, 5e-5));

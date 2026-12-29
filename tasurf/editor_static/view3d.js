@@ -22,7 +22,7 @@
   style.textContent = `
     #view3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
     #view3d[hidden], #v3dbar[hidden], #v3dmsg[hidden] { display: none; }
-    #v3dbar { position: absolute; left: 8px; top: 8px; right: 8px; display: flex; gap: 8px; align-items: center; pointer-events: none;
+    #v3dbar { position: absolute; left: 176px; top: 8px; right: 8px; display: flex; gap: 8px; align-items: center; pointer-events: none;
       font-size: 12px; color: var(--dim); }
     #v3dbar .seg { pointer-events: auto; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
     #v3dbar .tip { display: inline-flex; align-items: center; min-width: 0; height: 24px; padding: 0 9px; border-radius: 12px;
@@ -96,7 +96,6 @@
     cv.hidden = bar.hidden = !V.on;
     toggle.classList.toggle("on", V.on); $("viewtop").classList.toggle("on", !V.on);
     PV.el.style.visibility = V.on ? "hidden" : "";
-    $("pathlegend").style.visibility = V.on ? "hidden" : "";
     if (V.on) init(); else msg.hidden = true;
     render();  // the page redraws (the top view comes back, or stops drawing behind this)
   }
@@ -1054,27 +1053,37 @@
   }
   // The paths: built again only when the runs or what's shown change, not when the tick or the camera moves.
   function buildPaths() {
-    const fresh = pvCurrent(), e = guess();  // the instant prediction
+    const fresh = pvCurrent(), pr = VIS.est && !fresh && window.Predict ? Predict.result() : null;  // the instant prediction
     const hits = pathHits();  // speed lost hitting things: red posts, taller for more
-    const key = [S.run, S.ghost, S.pv, e && e.x, e && e.x.length, fresh, VIS.run, VIS.ghost, VIS.est, hits];
+    const key = [S.run, S.ghost, S.pv, S.line, pr, pr && pr.x.length, fresh, VIS.run, VIS.ghost, VIS.est, hits, VIS.speed, S.range && S.range[0], S.range && S.range[1]];
     if (V.pathKey && key.every((k, i) => k === V.pathKey[i])) return;
     V.pathKey = key;
     const jump = r => (r.tick_interval || 0.015) * 3500 * 2.5;  // further in a tick than any speed: a teleport
-    const parts = [];  // [run, colour (fixed or from the speed), width, dimmed after the tick]
+    // [run, colour (null: from the speed), width, dimmed after the tick, its first and last tick, dashed]: as in the top view
+    const parts = [], white = VIS.speed ? null : [0.91, 0.92, 0.93, 1], amber = VIS.speed ? null : [1, 0.71, 0.33, 1];
+    const now = S.range ? pathNow() : null;
+    if (now) {  // the selected ticks, under the rest
+      const ticks = Array.from({ length: Math.max(0, Math.min(S.range[1] + 1, now.n) - S.range[0]) }, (_, k) => S.range[0] + k);
+      parts.push([{ x: ticks.map(now.x), y: ticks.map(now.y), z: ticks.map(now.z) }, [1, 0.71, 0.33, 0.3], 12, false]);
+    }
     if (S.ghost && !fresh && VIS.ghost) parts.push([S.ghost, [0.6, 0.6, 0.6, 0.55], 1.5, false]);
-    if (S.run && VIS.run) parts.push(fresh ? [S.run, [0.67, 0.67, 0.67, 0.6], 1.5, false] : [S.run, null, 3, true]);
-    if (S.pv) parts.push(fresh ? [S.pv, null, 3.5, true] : [S.pv, [1, 1, 1, 0.4], 1.5, false]);
-    // the prediction in speed colours
-    if (e && !fresh && VIS.est) parts.push([{ x: e.x, y: e.y, z: e.z, hspeed: e.hspeed, tick_interval: S.run && S.run.tick_interval },
-      null, 3, false]);
+    if (pr && pr.x.length) {  // edited: what the game played up to the edit, your line before it, the prediction
+      const old = S.line || pr.ref, k = pr.from, at = c => [...pr.ref[c].slice(Math.max(0, k - 1), k), ...pr[c]];
+      parts.push([old, [0.64, 0.68, 0.72, 0.7], 1.5, false, k], [pr.ref, white, 3, false, 0, k]);
+      parts.push([{ x: at("x"), y: at("y"), z: at("z"), hspeed: at("hspeed") }, amber, 3, false, 0, Infinity, true]);
+    } else {
+      if (S.run && VIS.run) parts.push(fresh ? [S.run, [0.67, 0.67, 0.67, 0.6], 1.5, false] : [S.run, white, 3, true]);
+      if (S.pv) parts.push(fresh ? [S.pv, white, 3.5, true] : [S.pv, [1, 1, 1, 0.4], 1.5, false]);
+    }
     const r0 = boxRun();
     let n = (r0 && r0.x.length ? 1 : 0) + hits.length;
     for (const [r] of parts) n += Math.max(0, r.x.length - 1);
     const v = new Float32Array(n * 4 * LF);
     let i = 0;
-    for (const [r, col, width, dimmed] of parts) {
+    for (const [r, col, width, dimmed, from = 0, to = Infinity, dashed] of parts) {
       const lo = col ? 0 : Math.min(...r.hspeed), hi = col ? 0 : Math.max(...r.hspeed), lim = jump(r);
-      for (let t = 1; t < r.x.length; t++) {
+      for (let t = Math.max(1, from); t < Math.min(to, r.x.length); t++) {
+        if (dashed && t % 6 > 3) continue;
         const a = [r.x[t - 1], r.y[t - 1], r.z[t - 1]], b = [r.x[t], r.y[t], r.z[t]];
         if (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) > lim) continue;
         putSeg(v, i++, a, b, col || [...speedRGB(r.hspeed[t], lo, hi), 1], width, dimmed ? t : -1);
@@ -1388,7 +1397,7 @@
   cv.addEventListener("dblclick", () => { const pl = player(); if (pl) { V.orbit.yaw = pl.yaw; V.orbit.pitch = 22; requestDraw(); } });
   cv.addEventListener("wheel", e => {
     e.preventDefault();
-    if (PM.drag && PM.drag.bend) { bendWheel(e.deltaY, PM.drag); return; }  // while bending a keyframe: how far it reaches
+    if (PM.drag && PM.drag.bend) return;  // not while bending a keyframe
     if (V.mode === "follow") V.orbit.dist = Math.max(48, Math.min(30000, V.orbit.dist * Math.exp(e.deltaY * 0.0015)));
     else if (V.mode === "free") V.free.speed = Math.max(50, Math.min(20000, V.free.speed * Math.exp(-e.deltaY * 0.0015)));
     requestDraw();

@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use tasurf::physics::{air_tick, best_yaw, check_run, speed_after, AirParams, CheckReport};
+use tasurf::physics::{air_tick, check_run, AirParams, CheckReport};
 use tasurf::runcsv::{compare_runs, find_runs, parse_run, Comparison};
 use tasurf_movement::math::Vec3;
 use tasurf_movement::player::{Command, Player};
@@ -70,29 +70,6 @@ fn air_acceleration_is_the_games() {
     let falling = after(0.0, 150.0, Command::default()).1;
     near(falling.vel[2], -800.0 * 0.015, 1e-9);
     near(falling.pos[2], -0.5 * 800.0 * 0.015 * 0.015, 1e-9); // gravity in two halves
-}
-
-#[test]
-fn the_best_yaw_beats_every_other() {
-    let (yaw, best, now) = best_yaw(500.0, 0.0, 0.0, 400.0, &SURF, 5.0).unwrap();
-    near(yaw, 0.0, 1e-6); // along the velocity, strafing right
-    near(best, (500.0f64 * 500.0 + 900.0).sqrt(), 1e-9);
-    assert!(now < best);
-    near(best_yaw(500.0, 0.0, 0.0, 400.0, &SURF, 725.0).unwrap().0, 720.0, 1e-6);
-    assert!(best_yaw(500.0, 0.0, 0.0, 0.0, &SURF, 0.0).is_none());
-    for p in [SURF, AirParams { airaccelerate: 5.0, ..SURF }] {
-        for (vx, vy, f, s) in [
-            (500.0, 0.0, 0.0, 400.0),
-            (-300.0, 800.0, 0.0, -400.0),
-            (900.0, -120.0, 400.0, 400.0),
-            (40.0, 10.0, 400.0, 0.0),
-            (1200.0, 1200.0, -400.0, 400.0),
-        ] {
-            let best = best_yaw(vx, vy, f, s, &p, 0.0).unwrap().1;
-            let tried = (-18000..18000).map(|a| speed_after(vx, vy, a as f64 / 100.0, f, s, &p)).fold(0.0, f64::max);
-            assert!(best >= tried - 1e-7, "{vx} {vy} {f} {s}: {best} {tried}");
-        }
-    }
 }
 
 // ---- checking a run ------------------------------------------------------

@@ -103,7 +103,7 @@ change format.
 
 1. **Air:** pick a range and the direction it should end in. One steer is solved for it, with A or D set to match.
 2. **Ramps:** `Problem::best_yaw` improves the yaw curve the range already has, 6000 tries, 0.5 to 2 s. It is the editor's
-   **Faster yaw**, which also cuts the ticks it saved.
+   **Most speed** (first called Faster yaw), which also cuts the ticks it saved.
 3. **After an earlier edit:** solve again from the old line, which 300 tries are enough for.
 
 The search is separable CMA-ES ([Ros and Hansen 2008][cma]), written here in about 60 lines, from few points to many. It is

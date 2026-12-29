@@ -26,7 +26,7 @@ use crate::config::{self, Config};
 use crate::editdoc::{self, apply_edits, apply_op, format_json, freeze_strafe, normalized, obj, opt, save_document,
                      splice_recording, strafe_at, to_int, to_str, Edits};
 use crate::interp::sample;
-use crate::physics::{best_yaw, check_run, header_float, params_from_run, CheckReport};
+use crate::physics::{check_run, header_float, params_from_run, CheckReport};
 use crate::py;
 use crate::runcsv::{find_runs, read_run, RunCsv};
 use crate::editdoc::MAX_TICKS;
@@ -44,6 +44,8 @@ const VIEW_YAW_PLUGIN: [i64; 2] = [0, 15]; // the first that shows @view_yaw lin
 const RENDER_PLUGIN: [i64; 2] = [0, 10]; // the first that renders (render.sp)
 const INDEX_FALLBACK: &str = include_str!("../../tasurf/editor_static/index.html");
 const VIEW3D_FALLBACK: &str = include_str!("../../tasurf/editor_static/view3d.js"); // 3D view
+const MOVES_FALLBACK: &str = include_str!("../../tasurf/editor_static/moves.js"); // a run cut into moves
+const PANEL_FALLBACK: &str = include_str!("../../tasurf/editor_static/panel.js"); // the Moves panel
 const PREDICT_FALLBACK: &str = include_str!("../../tasurf/editor_static/predict.js"); // the instant prediction
 const MOVEMENT_FALLBACK: &[u8] = include_bytes!("../../tasurf/editor_static/movement.wasm"); // what it computes with
 
@@ -570,7 +572,7 @@ impl Editor {
         preview.insert("view_pitch".into(), tl.view_pitch.as_ref().map_or(Value::Null, |k| r4(&sample(k, tl.length))));
         let (latest, _, _) = self.latest_runs(&tl.name, doc.get("_baseline"))?;
         let mut analysis = Map::new();
-        for k in ["first_diff", "best", "params"] {
+        for k in ["first_diff", "params"] {
             analysis.insert(k.into(), Value::Null);
         }
         if let Some((run, rep)) = latest {
@@ -581,7 +583,6 @@ impl Editor {
             }
             analysis.insert("params".into(), Value::Object(params));
             analysis.insert("first_diff".into(), first_difference(&inputs, &run)?.map_or(Value::Null, Value::from));
-            analysis.insert("best".into(), best_yaws(&run, &rep, &inputs, &yaw_u)?);
         }
         let text = render_baked(&tl, &inputs);
         let mut out = Map::new();
@@ -1417,31 +1418,6 @@ fn first_difference(inputs: &[TickInput], run: &RunCsv) -> Api<Option<i64>> {
     Ok(if inputs.len() == run.rows.len() { None } else { Some(n as i64) })
 }
 
-/// For each tick airborne in the run: the yaw giving the most speed for the held
-/// keys, from the run's velocity before that tick.
-fn best_yaws(run: &RunCsv, rep: &CheckReport, inputs: &[TickInput], yaw_u: &[f64]) -> Api<Value> {
-    let (vx, vy, ground) = (run.floats("vx")?, run.floats("vy")?, run.ints("on_ground")?);
-    let (mut ticks, mut best, mut gain) = (Vec::new(), Vec::new(), Vec::new());
-    for t in 1..inputs.len().min(run.rows.len()) {
-        let ti = &inputs[t];
-        // ducked air ticks too: ducking crops wish speed on the ground only, and air
-        // acceleration is capped at 30 either way
-        if ground[t - 1] != 0 || ground[t] != 0 {
-            continue;
-        }
-        if let Some((b, s_best, s_cur)) = best_yaw(vx[t - 1], vy[t - 1], ti.forwardmove, ti.sidemove, &rep.params, yaw_u[t]) {
-            ticks.push(t as i64);
-            best.push(py::num(py::round(b, 4)));
-            gain.push(py::num(py::round(s_best - s_cur, 5)));
-        }
-    }
-    let mut m = Map::new();
-    m.insert("tick".into(), ints(&ticks));
-    m.insert("yaw".into(), Value::Array(best));
-    m.insert("gain".into(), Value::Array(gain));
-    Ok(Value::Object(m))
-}
-
 // --------------------------------------------------------------------------
 // HTTP
 
@@ -1675,9 +1651,11 @@ fn handle(ed: &Editor, mut stream: TcpStream) -> std::io::Result<()> {
         None => return Ok(()),
     };
     let result = match req.method.as_str() {
-        "GET" if ["/view3d.js", "/predict.js", "/movement.wasm"].contains(&req.path.as_str()) => {
+        "GET" if ["/view3d.js", "/predict.js", "/moves.js", "/panel.js", "/movement.wasm"].contains(&req.path.as_str()) => {
             let (fallback, kind) = match req.path.as_str() {
                 "/view3d.js" => (VIEW3D_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
+                "/moves.js" => (MOVES_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
+                "/panel.js" => (PANEL_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 "/predict.js" => (PREDICT_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 _ => (MOVEMENT_FALLBACK, "application/wasm"),
             };

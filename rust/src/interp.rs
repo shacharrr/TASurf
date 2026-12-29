@@ -256,25 +256,6 @@ fn joint_value(keys: &[Key], i: usize, tick: f64, m: &HashMap<usize, f64>) -> f6
     }
 }
 
-/// The slope (degrees per tick) of the joint segment keys[i] .. keys[i + 1] at a tick in it (its ends included).
-pub fn joint_rate(keys: &[Key], i: usize, tick: i64) -> f64 {
-    let m = joint_slopes(keys, i.saturating_sub(1), i + 1);
-    let (k0, k1) = (keys[i], keys[i + 1]);
-    let (hl, hr) = (joint_half(keys, i), joint_half(keys, i + 1));
-    let (a, b) = (k0.tick as f64 + hl, k1.tick as f64 - hr);
-    let t = tick as f64;
-    if t < a || t > b {
-        let (ml, mr, h, d) =
-            if t < a { (m[&(i - 1)], m[&i], hl, t - k0.tick as f64) } else { (m[&i], line_out(keys, i + 1, &m), hr, t - k1.tick as f64) };
-        let u = (d + h) / (2.0 * h);
-        return ml + (mr - ml) * (u * u * (3.0 - 2.0 * u));
-    }
-    if b > a {
-        return (joint_value(keys, i, b, &m) - joint_value(keys, i, a, &m)) / (b - a);
-    }
-    m[&i]
-}
-
 fn segment_value(keys: &[Key], i: usize, tick: i64) -> f64 {
     let (k0, k1) = (keys[i], keys[i + 1]);
     let span = (k1.tick - k0.tick) as f64;

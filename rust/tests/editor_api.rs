@@ -370,7 +370,6 @@ fn a_run_is_compared_and_drawn_small() {
     let state = s.get("/api/open?name=ed");
     assert_eq!((&state["run"]["file"], state["run"]["kinds"].as_array().unwrap().len()), (&json!("ed_001.csv"), 600));
     assert_eq!(state["analysis"]["first_diff"], json!(0));
-    assert!(!state["analysis"]["best"]["tick"].as_array().unwrap().is_empty());
 }
 
 #[test]

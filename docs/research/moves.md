@@ -18,7 +18,7 @@ four such tools (Turn, auto-strafe, Best yaw, Faster yaw), each with its own ide
 
 A tick is on the ground when the game says so. It is on a ramp when at least 4 of the 13 ticks round it change the climb by
 more than 0.5 u/s besides gravity's pull. The rest is air. Anything shorter than 14 ticks belongs to the move before it. On
-the 4263 ticks of `beginner_full_run` that gives 43 moves, alternating as the map does. The edges are up to 3 ticks early
+the 4263 ticks of `beginner_full_run` that gives 55 moves, alternating as the map does. The edges are up to 3 ticks early
 or late, from the window. **[measured]**
 
 ## Turning to a direction

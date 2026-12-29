@@ -315,9 +315,7 @@ its kept ticks written out. The cut
 segment's straight part then runs between other ends, which can move its values in the last bits, so
 `_joint_pin` checks that every kept tick of that segment reaches the game as the same float32 (wrapped, as
 the baker writes it) and writes the kept ticks out if one doesn't (it hasn't happened in the tests). An
-insert in a joint segment adds about three keys. Analysis per edit: the first tick whose input differs from the last run (`_first_difference`), and
-the best yaw per air tick
-(`physics.best_yaw`, closed form `c* = max(30 − A, 0)`, checked against a brute-force scan in the tests).
+insert in a joint segment adds about three keys. Analysis per edit: the first tick whose input differs from the last run (`_first_difference`).
 
 Recording import (`editdoc.recording_to_timeline`) unwraps yaw, keeps keyframes only where linear
 interpolation can't reproduce the exact float32, and turns button bits into ranges, including
