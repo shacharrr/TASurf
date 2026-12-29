@@ -33,10 +33,11 @@ const three = { places: [place("stage1", 0, 0, 0), place("stage2", 0, 5000, 0), 
 
 test("stages of recorded runs", () => {
   const { run, info } = load("beginner_full_run"), s = Stages.split(run, info);
-  assert.equal(says(s), "Stage 1@0 Stage 2@275 Stage 3@607 Stage 4@971 Stage 5@1487 Stage 6@2033 Stage 7@3279");
-  assert.deepEqual(s.map(x => x.tries), [[], [], [], [], [], [2686], []]);
+  assert.equal(says(s), "Stage 1@0 Stage 2@275 Stage 3@605 Stage 4@971 Stage 5@1487 Stage 6@2033 Stage 7@3279");
+  assert.deepEqual(s.map(x => x.tries), [[], [], [], [], [], [2603], [3833, 4085]]);
+  // played before the December 2026 update: fine for stages, not for the prediction
   const d = load("devs_teleports"); assert.equal(says(Stages.split(d.run, d.info)), "Stage 1@0 Stage 2@936");
-  const l = load("leet_ramps"); assert.equal(l.info.by, "linear"); assert.equal(Stages.split(l.run, l.info).length, 1);
+  const l = load("year3000_ramps"); assert.equal(l.info.by, "linear"); assert.equal(Stages.split(l.run, l.info).length, 1);
 });
 
 test("bonuses, tries and teleports inside a stage", () => {
