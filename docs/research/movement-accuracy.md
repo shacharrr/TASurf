@@ -34,6 +34,8 @@ brush's side were also wrong, and now follow the same sources.
 
 ## CS:S's update of 19 December 2026
 
+That's the date of the game's `server.dll`. The last runs before it are from 1 November. **[assumed]** the change came with it.
+
 The first runs played after it didn't fit: every tick that slid along something ended 1/32 u further off that surface than
 we said, at the same speed. A person's own recording showed it as much as the replay bot did. **[measured]** Runs from
 October fit the older `TryPlayerMove`. Today's fit the one in the [SDK][sdk], which moves the player 1/32 u off the surface
@@ -43,7 +45,8 @@ got it with `sv_wallbug` (0 by default; 1 is the old way), which is in the new `
 `rust/movement` now follows the new version, and only that one: it's what the game runs. So:
 
 * Runs and previews from before the update don't replay exactly any more. 1/32 u is enough to catch a ramp's end or miss it:
-  `surf_beginner_rec`'s own inputs now leave its October line for good at its landing on tick 2457. Preview old timelines again.
+  `surf_beginner_rec`'s own inputs now hit a ramp's end a tick later (527), are 20 u off its October line at tick 600 and
+  1,251 u off at 2,550. A teleport brings it back each time. Preview old timelines again.
 * The game's sine and cosine changed in the last digit too, so even a run without a slide isn't bit-identical to an old one.
 
 ## Result
