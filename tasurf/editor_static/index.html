@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TASurf</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect x='2' y='2' width='60' height='60' rx='14' fill='%231a2130'/><path d='M12 44 C 22 46, 26 30, 34 26' stroke='%23ff4848' stroke-width='6' fill='none' stroke-linecap='round'/><path d='M34 26 C 42 22, 45 34, 54 16' stroke='%23f2f2f2' stroke-width='6' fill='none' stroke-linecap='round'/><circle cx='34' cy='26' r='6' fill='%23ffd640' stroke='%23141820' stroke-width='2'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect x='2' y='2' width='60' height='60' rx='14' fill='%23ffa53a'/><clipPath id='lgclip'><rect x='2' y='2' width='60' height='60' rx='14'/></clipPath><g clip-path='url(%23lgclip)'><path d='M0 40 L64 60 V66 H0 Z' fill='%23c96f12'/><g transform='translate(4 -0.5)'><g fill='none' stroke='%231d1d1d' stroke-linecap='round' stroke-linejoin='round'><path d='M28 32 L36 20' stroke-width='12'/><path d='M27 33 L18 33 L16 38' stroke-width='7.5'/><path d='M30 33 L41 36 L41 45' stroke-width='7.5'/><path d='M34 27 L57 21' stroke-width='6' stroke-linecap='butt'/></g><circle cx='42' cy='12.5' r='7' fill='%231d1d1d'/></g><path d='M5 13 C6 27 8 39 18 45.5 L44 53.6 C52 56 57 51 60 43' stroke='%23ffffff' stroke-width='6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></g></svg>">
 <style>
   /* Every colour of the page, its graphs and the 3D view, once: Blender's dark theme (its theme refresh for 3.0 for
      the greys and the blue; the rest matched by eye). The script reads them with ink(). */
@@ -27,6 +27,7 @@
     --camera: #8fe9ff; --look: #d9a06a; --hit: #ff5050;
     --ramp: #ffb454; --air: #6f9fe0; --ground: #7fce93; --tele: #e05555;
     --key-w: #5b8dd6; --key-s: #9d84d6; --key-a: #d9913a; --key-d: #d9687c; --key-jump: #5aa867; --key-duck: #c7ac45;
+    --bar-h: 36px;
     --overlay: rgba(29, 29, 29, .82); --shadow: rgba(0, 0, 0, .45);
     /* type: Windows 11's own UI font (Segoe UI on older Windows), five sizes and no others */
     --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -46,8 +47,8 @@
     font-size: 22px; font-weight: 600; letter-spacing: .02em; color: var(--text); animation: splashin .3s ease-out both; }
   body.booting #splash svg { width: 44px; height: 44px; }
   body.booting > :not(#splash):not(script) { visibility: hidden; opacity: 0; }
-  body > #app, body > #menu, body > #exportpage { transition: opacity .2s ease-out; }  /* fading in as the splash goes */
-  #menu, #exportpage { animation: pagein .18s ease-out both; }  /* and as you switch to Setup or Export */
+  body > #app, body > #startpage, body > #exportpage { transition: opacity .2s ease-out; }  /* fading in as the splash goes */
+  #startpage, #exportpage { animation: pagein .18s ease-out both; }  /* and as you switch to the start screen or Export */
   @keyframes splashin { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
   @keyframes pagein { from { opacity: 0; } to { opacity: 1; } }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
@@ -82,7 +83,7 @@
   /* the keyboard's place: a ring on what it would press (a click doesn't show one) */
   :focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
   /* motion: quick and small, as in a desktop app */
-  button, select, input, .navbtn, .igrp > header, .pick, .mv { transition: background-color .12s, border-color .12s, color .12s, box-shadow .12s; }
+  button, select, input, .igrp > header, .mv { transition: background-color .12s, border-color .12s, color .12s, box-shadow .12s; }
   dialog[open] { animation: dlgin .16s cubic-bezier(.2, .8, .2, 1); }
   dialog[open]::backdrop { animation: fadein .16s ease-out; }
   .pop:not([hidden]) { animation: popin .12s ease-out; }
@@ -137,7 +138,6 @@
   .seg:focus-within { border-color: var(--accent); }
   .seg .chk { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; background: var(--toggle); color: var(--dim); cursor: pointer; }
   .seg .chk:hover { color: var(--text); background: var(--hover); }
-  .seg.tabs { height: 30px; } .seg.tabs > * { height: 28px; } .seg.tabs button { padding: 0 14px; font-size: var(--fs-md); }
   .field { display: inline-flex; align-items: center; height: 24px; border: 1px solid var(--line); border-radius: 4px; background: var(--field); flex: none; }
   .field:focus-within { border-color: var(--accent); }
   .field input:not([type=checkbox]) { width: 82px; height: 22px; border: 0; padding: 0 2px 0 7px; background: transparent; font-variant-numeric: tabular-nums; }
@@ -149,7 +149,6 @@
   .badge.good { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); background: color-mix(in srgb, var(--good) 12%, transparent); }
   .badge.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: color-mix(in srgb, var(--warn) 12%, transparent); }
   .badge.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); background: color-mix(in srgb, var(--bad) 12%, transparent); }
-  .badge.blue { color: var(--link); border-color: color-mix(in srgb, var(--link) 40%, transparent); background: color-mix(in srgb, var(--link) 12%, transparent); }
   .keycaps { display: flex; flex-wrap: wrap; gap: 6px; }
   .keycap { --k: var(--accent); min-width: 38px; height: 28px; padding: 0 9px; border-radius: 5px; border: 1px solid var(--line); border-bottom-width: 3px;
     background: var(--toggle); color: var(--dim); font-weight: 650; }
@@ -215,35 +214,51 @@
   /* ---- the layout: the moves on the left; on the right the viewer over the timeline. The editor is exactly the window;
      the borders between them drag (remembered), and each part scrolls inside itself, so nothing it shows can move
      the timeline. */
-  #app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
-  #topbar { display: flex; gap: 8px; align-items: center; flex: 0 0 auto; height: 34px; white-space: nowrap; overflow: hidden;
-    padding: 0 6px; background: var(--bar); }
-  #topbar button:not(:hover):not(.on) { background-color: var(--panel); } #topbar #menubtn:not(:hover) { background: transparent; }
-  #topbar > * { flex-shrink: 0; }
-  #menubtn { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 9px 0 5px; background: transparent; border-color: transparent;
-    font-size: var(--fs-md); font-weight: 650; letter-spacing: .2px; }
-  #menubtn:hover { background: var(--panel); }
-  #topbar .chk { color: var(--dim); font-size: var(--fs-sm); }
-  #tltitle { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; flex-shrink: 1; overflow: hidden; }
-  #tlname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+  #app { display: flex; flex-direction: column; height: calc(100vh - var(--bar-h)); overflow: hidden; }
+  #topbar { position: relative; z-index: 21; display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; height: var(--bar-h);
+    padding: 0 8px; background: var(--bar); white-space: nowrap; }
+  #topbar > div { display: flex; align-items: center; gap: 2px; min-width: 0; }
+  #topbar > div:last-child { justify-content: flex-end; }
+  #topbar button { height: 26px; padding: 0 9px; }
+  #topbar .sep { margin: 0 7px; }
+  .logo { width: 24px; height: 24px; margin-right: 6px; flex: none; }
+  body:not([data-page=edit]) .onlyedit, body[data-page=start] #tltitle { visibility: hidden; }
+  body:not([data-page=edit]) .sep.onlyedit, body:not([data-page=edit]) #toexport { display: none; }
+  body:not([data-page=edit]) #undo, body:not([data-page=edit]) #redo { display: none; }
+  /* buttons in a bar are words and icons; the box shows under the mouse */
+  #topbar button, .phead button:not(.primary), #tlbar button, #transport button, #tlbar select, #transport select, #viewer .phead .seg, #tlbar .seg, #transport .seg {
+    background-color: transparent; border-color: transparent; }
+  #tlbar .seg > * + *, #transport .seg > * + *, #viewer .phead .seg > * + * { border-left-color: transparent; }
+  #topbar button:hover, .phead button:not(.primary):hover, #tlbar button:hover, #transport button:hover, #topbar button.on { background-color: var(--card); }
+  #viewer .phead .seg button { color: var(--dim); }
+  #viewer .phead .seg button.on { color: var(--bright); background: none; box-shadow: inset 0 -2px 0 var(--accent); }
+  #tploop.on, #maxbtn.on { color: var(--link); }
+  #topbar button.ib { width: 28px; padding: 0; }
+  #topbar > #tltitle { gap: 7px; }
   #tlmap { color: var(--dim); font-size: var(--fs-sm); }
+  #topbar #save { width: 20px; height: 20px; padding: 0; }
+  #save i { width: 8px; height: 8px; border-radius: 50%; background: var(--kf); }
   #lengthtxt { font-variant-numeric: tabular-nums; }
-  #save.dirty { border-color: var(--warn); color: var(--warn); }
-  #status { color: var(--dim); margin-left: auto; text-align: right; flex: 1 1 0; min-width: 80px;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
-  /* the game's state: a dot in its colour, a few words, and what you can do about it */
-  .gchip { display: inline-flex; align-items: center; gap: 8px; height: 24px; padding: 0 9px; border-radius: 4px; border: 1px solid var(--line);
-    background: var(--panel); color: var(--text); font-size: var(--fs-sm); white-space: nowrap; min-width: 0; max-width: 360px; flex-shrink: 1; }
-  .gchip:empty { display: none; }
-  .gchip.withact { padding-right: 3px; }
-  .gchip .gtx { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .gchip .gdot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--dim); }
-  .gchip.good .gdot { background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 20%, transparent); }
-  .gchip.warn .gdot { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 20%, transparent); }
-  .gchip.bad .gdot { background: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 20%, transparent); }
-  .gchip.busy .gdot { background: var(--link); box-shadow: 0 0 0 3px color-mix(in srgb, var(--link) 20%, transparent); animation: gpulse 1.4s ease-in-out infinite; }
+  /* the game: how it is, and what it can do with this timeline */
+  #gamebox { display: flex; align-items: center; min-width: 0; height: 26px; border-radius: 5px; background: var(--panel); overflow: hidden; }
+  #game { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 10px; font-size: var(--fs-sm); }
+  #topbar #gamebox > button { border-radius: 0; box-shadow: -1px 0 0 var(--bar); flex: none; }
+  body:not([data-page=edit]) #gamebox > button { display: none; }
+  @media (max-width: 1240px) { #topbar #gamebox > button { width: 30px; padding: 0; gap: 0; font-size: 0; } }  /* a small window: icons only */
+  .gdot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--faint); }
+  .good .gdot { background: var(--good); } .warn .gdot { background: var(--warn); } .bad .gdot { background: var(--bad); }
+  .busy .gdot { background: var(--link); animation: gpulse 1.4s ease-in-out infinite; }
   @keyframes gpulse { 50% { opacity: .45; } }
-  .gchip .gact { height: 18px; padding: 0 8px; border-radius: 3px; font-size: var(--fs-xs); font-weight: 600; flex: none; }
+  #topbar #game .gact { height: 18px; margin-right: -4px; padding: 0 8px; border-radius: 3px; background-color: var(--accent); font-size: var(--fs-xs); font-weight: 600; flex: none; }
+  /* the top bar's menus */
+  #barmenu { position: fixed; z-index: 42; top: var(--bar-h); min-width: 230px; padding: 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--bar); box-shadow: 0 12px 32px var(--shadow); }
+  #barmenu button { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; width: 100%; height: 26px; padding: 0 10px 0 6px; border: 0; background: transparent; text-align: left; }
+  #barmenu button:not(:disabled):is(:hover, :focus) { background: var(--accent); color: var(--bright); outline: none; }
+  #barmenu .tick .ic { width: 14px; height: 14px; } #barmenu .key { color: var(--dim); }
+  #barmenu button:not(:disabled):is(:hover, :focus) .key { color: inherit; }
+  #barmenu hr { height: 1px; margin: 4px 6px; border: 0; background: var(--line); }
+  #tlbar #status { flex: 1 1 0; min-width: 0; padding: 0 8px; color: var(--dim); font-size: var(--fs-sm); text-align: right; overflow: hidden; text-overflow: ellipsis; }
+  a { color: var(--link); }
   /* what just happened: quiet text, a dot in the colour of how it went */
   #status::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; vertical-align: 1px; }
   #status:empty::before, #status:not(.good):not(.warn):not(.bad)::before { display: none; }
@@ -324,8 +339,7 @@
   .lgln { display: inline-block; width: 18px; height: 0; margin-right: 6px; border-top: 2px solid; vertical-align: 3px; }
   #transport { display: flex; gap: 6px; align-items: center; flex: 0 0 32px; padding: 0 8px; background: var(--panel); white-space: nowrap; overflow: hidden; }
   #transport .seg button { min-width: 32px; }
-  #transport .play { min-width: 40px !important; background: var(--accent); color: #fff; }
-  #transport .play:hover { background: var(--accent-hover); }
+  #transport .play { min-width: 40px; color: var(--bright); }
   #tc { height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--field);
     font: 600 var(--fs-md)/22px var(--mono); color: var(--text); letter-spacing: .5px; }
   #tcinfo { flex: 1 1 0; min-width: 0; color: var(--dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
@@ -370,25 +384,60 @@
   .dlgfoot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--panel); }
   .dlgfoot button { min-width: 76px; }
   #lookdlg { width: 540px; }
-  /* ---- the Export page (the run to video with SVR); the Setup page's game & folders: forms of rows */
-  #exportpage { position: fixed; inset: 0; z-index: 20; background: var(--bg); }
-  .exportbox { position: relative; width: 100%; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--bg); }
-  .xhead { display: flex; align-items: baseline; gap: 12px; padding: 22px 64px 16px 40px; border-bottom: 1px solid var(--edge); background: var(--panel); }
-  .xhead h2 { margin: 0; font: 650 var(--fs-xl) var(--font-display); }
-  .xbody { display: grid; grid-template-columns: minmax(330px, 400px) minmax(0, 1fr) 300px; min-height: 0; }
-  .xsettings { overflow-y: auto; padding: 24px 40px 32px; display: grid; gap: 7px; align-content: start; --plw: 92px; }
-  #x_form { max-width: 760px; }
-  /* the preview: the video's frame as big as fits, the replay's view and the speed as SVR draws them */
-  .xpreview { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; padding: 22px 26px 18px;
-    background: var(--bg); border-left: 1px solid var(--edge); }
-  .pvstage { flex: 1 1 auto; min-height: 0; display: grid; place-items: center; }
+  /* ---- the start screen and Export: pages over the editor, under the same top bar */
+  .page { position: fixed; inset: var(--bar-h) 0 0; z-index: 20; display: grid; gap: 4px; padding: 0 4px 4px; background: var(--bg); }
+  .page > .panel { border-radius: 6px; }
+  .push { flex: 1; }
+  .big { height: 34px; font-size: var(--fs-md); font-weight: 600; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .page .igrp { flex: none; margin: 0 8px 8px; border: 0; border-radius: 4px; overflow: hidden; }
+  .page .igrp > .ibody { background: color-mix(in srgb, var(--card) 45%, var(--panel)); gap: 7px; }
+  .note.bad { color: var(--bad); } .note.good { color: var(--good); } .note.warn { color: var(--warn); } .note:empty { display: none; }
+  .chk { display: inline-flex; align-items: center; gap: 7px; color: var(--text); font-size: var(--fs-sm); cursor: pointer; }
+  /* a row in a list: the maps, what a new timeline can start from */
+  .maprow { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; height: 26px; padding: 0 12px; border: 0; border-radius: 0; background: transparent; text-align: left; }
+  .maprow:nth-child(even) { background: color-mix(in srgb, var(--bright) 3%, transparent); }
+  .maprow:hover { background: var(--hover); }
+  .maprow.on, .maprow.on:hover { background: var(--sel); color: var(--bright); }
+  .maprow .n { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; } .maprow.on .n { color: inherit; }
+  .maprow .dot { background: var(--good); margin: 0; flex: none; }
+  /* the start screen: the maps, the timelines, the picked one */
+  #startpage { grid-template-columns: 200px minmax(0, 1fr) 320px; }
+  #startpage .phead { flex-basis: 36px; }
+  #maps { background: var(--list); } #maplist { overflow-y: auto; }
+  #filesearch { flex: 1 1 0; min-width: 60px; }
+  #filelist { flex: 1 1 0; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 10px; padding: 12px; background: var(--list); }
+  .tcard { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; height: auto; min-width: 0; padding: 0; text-align: left;
+    border: 0; border-radius: 5px; background: var(--card); overflow: hidden; }
+  .tcard.on { background: var(--sel); outline: 2px solid var(--accent); outline-offset: 0; }
+  .thumb { display: block; flex: none; width: 100%; aspect-ratio: 16 / 9; background: var(--field); }
+  .tcb { display: grid; padding: 7px 9px 8px; line-height: 1.45; min-width: 0; }
+  .tcb > * { overflow: hidden; text-overflow: ellipsis; } .tcb b { font-size: var(--fs-md); font-weight: 600; } .tcb span { color: var(--dim); }
+  .tcard.on .tcb span { color: color-mix(in srgb, var(--bright) 72%, var(--sel)); } .tcard.bad .tcb span:last-child { color: var(--bad); }
+  #filelist .empty { grid-column: 1 / -1; }
+  #filepane, #xside { overflow-y: auto; }
+  #picked { display: grid; gap: 8px; padding: 12px; } #pickthumb .thumb { border-radius: 4px; } #pickname { font-size: var(--fs-lg); font-weight: 600; }
+  #picked .kv { grid-template-columns: 70px minmax(0, 1fr); font-size: var(--fs-sm); }
+  #gamesetup { --plw: 56px; } #gamesetup .pc > input { flex: 1; min-width: 0; }
+  #su_checks { display: grid; gap: 4px; margin-bottom: 4px; }
+  .check { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 4px; font-size: var(--fs-sm); color: var(--dim); overflow-wrap: anywhere; }
+  .check b { color: var(--text); font-weight: 600; } .check i.ok { color: var(--good); } .check i.bad { color: var(--bad); }
+  .empty { padding: 14px 16px; color: var(--dim); }
+  /* New timeline */
+  #newdlg { width: 560px; } #newsources { max-height: 300px; overflow-y: auto; background: var(--list); }
+  #newsources .maprow { display: grid; grid-template-columns: 16px minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1fr) 72px; height: 30px; padding: 0 14px; } #newsources b { font-weight: 600; } #newsources span { color: var(--dim); } #newsources .on span { color: inherit; }
+  #newdlg .dlgbody { --plw: 64px; } #newsources .n { text-align: right; }
+  #newgame { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: var(--list); border-bottom: 1px solid var(--line); }
+  /* Export: the video's frame as big as fits, the replay's view and the speed as SVR draws them; the settings beside it */
+  #exportpage { grid-template-columns: minmax(0, 1fr) 340px; }
+  #xpreview { background: var(--viewport); }
+  .pvstage { margin: 20px; flex: 1 1 auto; min-height: 0; display: grid; place-items: center; }
   .pvframe { position: relative; background: #000; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 16px 44px var(--shadow); }
   #pvcanvas { display: block; width: 100%; height: 100%; }
   #pvmsg { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; color: var(--dim); pointer-events: none; }
   #pvmsg:empty { display: none; }
-  .pvbar { display: flex; align-items: center; gap: 12px; }
-  .pvbar #pvplay { width: 34px; height: 30px; padding: 0; border-radius: 6px; background: var(--accent); border-color: var(--accent); color: #fff; }
-  .pvbar #pvplay:hover { background: var(--accent-hover); }
+  .pvbar { display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 12px 0 8px; background: var(--panel); }
+  #pvplay { width: 34px; padding: 0; }
   #pvtick { flex: 1; -webkit-appearance: none; appearance: none; height: 20px; padding: 0; border: 0; background: transparent; cursor: pointer; }
   #pvtick::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
     background: linear-gradient(var(--accent), var(--accent)) 0 0 / var(--fill, 0%) 100% no-repeat, var(--slider); }
@@ -396,42 +445,18 @@
     background: var(--text); border: 2px solid var(--accent); box-shadow: 0 1px 4px var(--shadow); }
   #pvtime { min-width: 74px; text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
   .pvnote { min-height: 16px; color: var(--dim); font-size: var(--fs-xs); }
-  .xside { overflow-y: auto; padding: 24px 24px; border-left: 1px solid var(--edge); background: var(--panel); display: flex; flex-direction: column; gap: 10px; }
-  .rgrp { margin-top: 10px; color: var(--dim); font-size: var(--fs-xs); font-weight: 650; }
-  .rgrp:first-child { margin-top: 0; }
-  .xsettings .pc, .session .pc { flex-wrap: wrap; gap: 6px; }
-  .chk { display: inline-flex; align-items: center; gap: 5px; color: var(--text); cursor: pointer; }
-  .xsettings input[type=color] { width: 34px; height: 24px; padding: 0 2px; background: var(--field); border: 1px solid var(--line); border-radius: 4px; }
-  .note.bad { color: var(--bad); } .note.good { color: var(--good); } .note.warn { color: var(--warn); }
-  .xcard { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
-  .xcard .kv { grid-template-columns: 64px minmax(0, 1fr); }
-  .xcard .kv span { overflow-wrap: anywhere; }
-  .xname { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 4px; }
-  .xname .k { color: var(--dim); }
-  .xname .field { width: 100%; }
-  .xname .field input { flex: 1; width: auto; min-width: 0; }
-  #x_namenote { margin-top: -4px; }
-  #x_namenote.bad { color: var(--bad); }
-  #rgo { height: 34px; font-size: var(--fs-md); font-weight: 600; }
-  .vid { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 6px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .xmain { display: grid; gap: 7px; padding: 12px; }
+  #x_form { --plw: 84px; }
+  .xmain .seg, .field.wide { display: flex; } .xmain .seg button { flex: 1; } .field.wide input:not([type=checkbox]) { flex: 1; width: 0; }
+  #rgo { margin-top: 4px; }
+  #x_more .pc { flex-wrap: wrap; } #x_more select { max-width: 100%; }
+  #x_form input[type=color] { width: 34px; height: 24px; padding: 0 2px; }
+  .rgrp { margin-top: 6px; color: var(--text); font-size: var(--fs-sm); font-weight: 600; } .rgrp:first-child { margin-top: 0; }
+  .vid { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .vid .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vid .meta { grid-column: 1 / -1; color: var(--dim); font-size: var(--fs-sm); }
-  .vid button { height: 22px; padding: 0 8px; font-size: var(--fs-sm); }
-  .session { display: grid; gap: 8px; max-width: 780px; margin-top: 12px; --plw: 96px; }
-  .session .pc > input[type=text] { flex: 1; min-width: 220px; }
-  .session .found { color: var(--good); }
-  .checks { display: grid; gap: 3px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
-  .check { display: grid; grid-template-columns: 18px 150px minmax(0, 1fr); gap: 6px; align-items: baseline; }
-  .check i { font-style: normal; font-weight: 700; } .check i.ok { color: var(--good); } .check i.bad { color: var(--bad); }
-  .check span:last-child { color: var(--dim); overflow-wrap: anywhere; }
-  #su_launchrow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
-  #su_launch { height: 34px; padding: 0 18px; font-size: var(--fs-md); font-weight: 600; }
-  #su_progress { display: grid; gap: 2px; color: var(--dim); }
-  #su_progress div:last-child { color: var(--text); }
-  /* help: a drawer on the right with the page's own help (the ? in each page's corner, or F1) */
-  .helpbtn { width: 24px; padding: 0; font-weight: 700; flex: none; }
-  .xhead > [data-back] { align-self: center; }
-  .menubox > .helpbtn, .exportbox > .helpbtn { position: absolute; top: 18px; right: 22px; z-index: 2; }
+  .vid button { height: 22px; padding: 0 8px; }
+  /* help: a drawer on the right with the page's own help (Help, or F1) */
   #helpdrawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 94vw); z-index: 40; display: flex; flex-direction: column;
     background: var(--panel); border-left: 1px solid var(--line); box-shadow: -24px 0 60px var(--shadow); }
   #helpdrawer > header { display: flex; align-items: center; gap: 10px; height: 46px; flex: none; padding: 0 12px 0 20px; background: var(--panel);
@@ -444,57 +469,6 @@
   #lookcv { display: block; width: 100%; height: 132px; background: var(--field); border: 1px solid var(--line); border-radius: 4px; }
   .dlgfoot .left { margin-right: auto; }
 
-  /* ---- the main menu (open, create, help): at start, and from ☰ TASurf or M. It covers the editor. */
-  #menu { position: fixed; inset: 0; z-index: 20; background: var(--bg); }
-  .menubox { position: relative; width: 100%; height: 100%; display: grid; grid-template-columns: 236px minmax(0, 1fr); background: var(--bg); }
-  .menunav { display: flex; flex-direction: column; gap: 4px; padding: 22px 12px 16px; background: var(--panel);
-    border-right: 1px solid var(--edge); min-height: 0; }
-  .brand { display: flex; align-items: center; gap: 10px; font: 650 var(--fs-xl) var(--font-display); margin: 0 6px 18px; }
-  .navbtn { display: flex; gap: 10px; align-items: center; justify-content: flex-start; height: 38px; text-align: left; padding: 0 12px; font-size: var(--fs-md);
-    background: transparent; border-color: transparent; color: var(--text); }
-  .navbtn:hover { background: var(--hover); border-color: transparent; color: var(--text); }
-  .navbtn.on { background: var(--sel); border-color: transparent; color: #fff; }
-  .navbtn .ico { width: 18px; height: 18px; color: var(--dim); }
-  .navbtn.on .ico { color: #fff; }
-  .navfoot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
-  #menugame { justify-content: flex-start; }
-  #menupage { min-height: 0; overflow-y: auto; padding: 30px 44px 44px; }
-  #menupage > [data-page] { max-width: 1240px; margin: 0 auto; }
-  #menupage h2 { margin: 0; font: 650 var(--fs-xl) var(--font-display); }
-  #menupage h3 { margin: 24px 0 8px; font-size: var(--fs-xs); font-weight: 650; color: var(--dim); }
-  #menupage p { max-width: 720px; }
-  .pagehead { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-  .pagehead input { margin-left: auto; margin-right: 44px; width: 260px; height: 28px; }
-  /* the start screen's timelines: a card each, with its newest run from above */
-  .tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 14px; margin: 6px 0 10px; }
-  .tcard { position: relative; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; height: auto;
-    padding: 0; text-align: left; white-space: normal; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: hidden; }
-  .tcard:hover { background: var(--hover); border-color: var(--line2); }
-  .tcard.cur { border-color: var(--accent); }
-  .tcard .thumb { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--field); border-bottom: 1px solid var(--edge); }
-  .tcard .tcb { display: grid; gap: 1px; padding: 9px 12px 11px; min-width: 0; }
-  .tcard .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tcard .meta { color: var(--dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tcard.bad .meta { color: var(--bad); }
-  .tcard > .badge { position: absolute; top: 8px; left: 8px; }
-  .mapgroup { display: flex; gap: 8px; align-items: center; margin: 18px 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line);
-    font-weight: 600; }
-  .mapgroup .muted { font-weight: 400; font-size: var(--fs-sm); }
-  .pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; width: 100%; height: auto; text-align: left;
-    padding: 8px 12px; margin: 4px 0; border-radius: 6px; font-size: var(--fs-md); }
-  .pick:hover { background: var(--hover); }
-  .pick .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-  .pick .meta { grid-column: 1 / -1; color: var(--dim); font-size: var(--fs-sm); }
-  .pick.sel { border-color: var(--accent); background: var(--sel); }
-  .pick.bad .meta { color: var(--bad); }
-  .pick:disabled { opacity: .6; cursor: default; }
-  .newtabs { margin: 14px 0 4px; }
-  .picklist { max-height: 330px; overflow-y: auto; padding-right: 4px; }
-  .form { display: grid; gap: 7px; margin: 14px 0 12px; max-width: 520px; --plw: 64px; }
-  .form .pc > input:not([type=checkbox]) { width: 260px; }
-  .msg { min-height: 1.4em; margin-top: 8px; }
-  .msg.bad { color: var(--bad); } .msg.good { color: var(--good); }
-  .empty { padding: 16px 18px; border: 1px dashed var(--line); border-radius: 6px; color: var(--dim); margin: 10px 0; }
   .help ol { padding-left: 20px; max-width: 760px; }
   .help li { margin: 7px 0; }
   .help .kv { grid-template-columns: 200px minmax(0, 1fr); gap: 0 14px; max-width: 880px; }
@@ -503,22 +477,28 @@
 </style>
 </head>
 <body class="booting">
-<div id="splash" aria-hidden="true"><svg viewBox="0 0 64 64"><rect x="2" y="2" width="60" height="60" rx="14" fill="#1a2130"/><path d="M12 44 C 22 46, 26 30, 34 26" stroke="#ff4848" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M34 26 C 42 22, 45 34, 54 16" stroke="#f2f2f2" stroke-width="6" fill="none" stroke-linecap="round"/><circle cx="34" cy="26" r="6" fill="#ffd640" stroke="#141820" stroke-width="2"/></svg>TASurf</div>
-<div id="app">
-  <header id="topbar">
-    <button id="menubtn" title="Setup: the game, folders and timelines (M)"><svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="#1a2130"/><path d="M12 44 C 22 46, 26 30, 34 26" stroke="#ff4848" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M34 26 C 42 22, 45 34, 54 16" stroke="#f2f2f2" stroke-width="6" fill="none" stroke-linecap="round"/><circle cx="34" cy="26" r="6" fill="#ffd640" stroke="#141820" stroke-width="2"/></svg>TASurf</button>
+<svg width="0" height="0" style="position:absolute"><symbol id="logo" viewBox="0 0 64 64"><rect x="2" y="2" width="60" height="60" rx="14" fill="#ffa53a"/><clipPath id="lgclip"><rect x="2" y="2" width="60" height="60" rx="14"/></clipPath><g clip-path="url(#lgclip)"><path d="M0 40 L64 60 V66 H0 Z" fill="#c96f12"/><g transform="translate(3.5 0.5)"><g fill="none" stroke="#1d1d1d" stroke-linecap="round" stroke-linejoin="round"><path d="M29 31 L36 20" stroke-width="10"/><path d="M28 32 L19 33 L17 39" stroke-width="6.5"/><path d="M30 32 L40 36 L40 45" stroke-width="6.5"/><path d="M15.5 39.5 L20 41.3 M39 46.5 L45 49" stroke-width="4"/><path d="M37 20 L41 27 L47 25" stroke-width="4.5"/><path d="M36 29 L57 22.5" stroke-width="3.4" stroke-linecap="butt"/><path d="M45 26 L47 31" stroke-width="3.2" stroke-linecap="butt"/></g><path d="M35 13 a6 6 0 0 1 12 -0.5 l1.5 2.2 l-2 0.6 a6 6 0 0 1 -11.5 -2.3z" fill="#1d1d1d"/></g><path d="M5 13 C6 27 8 39 18 45.5 L44 53.6 C52 56 57 51 60 43" stroke="#ffffff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.6 23.4 L11.2 27 L7.6 30.6 L4 27 Z" fill="#1d1d1d" stroke="#ffa53a" stroke-width="1.6" stroke-linejoin="round"/><path d="M30 45.7 L33.6 49.3 L30 52.9 L26.4 49.3 Z" fill="#1d1d1d" stroke="#c96f12" stroke-width="1.6" stroke-linejoin="round"/><path d="M55 47.8 L58.6 51.4 L55 55 L51.4 51.4 Z" fill="#1d1d1d" stroke="#ffa53a" stroke-width="1.6" stroke-linejoin="round"/></g></symbol><symbol id="logosmall" viewBox="0 0 64 64"><rect x="2" y="2" width="60" height="60" rx="14" fill="#ffa53a"/><clipPath id="lgclips"><rect x="2" y="2" width="60" height="60" rx="14"/></clipPath><g clip-path="url(#lgclips)"><path d="M0 40 L64 60 V66 H0 Z" fill="#c96f12"/><g transform="translate(4 -0.5)"><g fill="none" stroke="#1d1d1d" stroke-linecap="round" stroke-linejoin="round"><path d="M28 32 L36 20" stroke-width="12"/><path d="M27 33 L18 33 L16 38" stroke-width="7.5"/><path d="M30 33 L41 36 L41 45" stroke-width="7.5"/><path d="M34 27 L57 21" stroke-width="6" stroke-linecap="butt"/></g><circle cx="42" cy="12.5" r="7" fill="#1d1d1d"/></g><path d="M5 13 C6 27 8 39 18 45.5 L44 53.6 C52 56 57 51 60 43" stroke="#ffffff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g></symbol></svg>
+<div id="splash" aria-hidden="true"><svg><use href="#logo"/></svg>TASurf</div>
+<header id="topbar">
+  <div>
+    <svg class="logo" aria-hidden="true"><use href="#logosmall"/></svg>
+    <button data-menu="file">File</button><button data-menu="edit">Edit</button><button data-menu="view">View</button><button data-menu="help">Help</button>
     <span class="sep"></span>
-    <span id="tltitle"><span id="tlname"></span><span id="tlmap"></span></span>
-    <span class="seg"><button id="undo" title="Undo (Ctrl+Z)"><i data-ic="undo"></i></button><button id="redo" title="Redo (Ctrl+Y)"><i data-ic="redo"></i></button></span>
-    <button id="save" title="Save (Ctrl+S)">Save</button>
-    <span id="status"></span>
-    <span id="game" class="gchip"></span>
-    <button id="recfrombtn" title="Record from here: the game plays you to this tick, then records you (R)"><i data-ic="record" class="rec"></i>Record from here</button>
-    <button id="playgame" title="Play in game: save, and the replay bot plays the whole run at normal speed">Play in game</button>
-    <button id="toexport" title="Export: the run to video, with SVR">Export video</button>
-    <button id="setbtn" title="Settings: saving, editing, the camera and the keyboard (Ctrl+,)"><i data-ic="settings"></i></button>
-    <button class="helpbtn" title="Help for this page (F1)">?</button>
-  </header>
+    <button id="undo" class="ib onlyedit" title="Undo (Ctrl+Z)"><i data-ic="undo"></i></button><button id="redo" class="ib onlyedit" title="Redo (Ctrl+Y)"><i data-ic="redo"></i></button>
+    <button id="goback" title="Back to editing (Esc)" hidden><i data-ic="chevron-left"></i>Back to editing</button>
+  </div>
+  <div id="tltitle"><b id="tlname" class="ell"></b><button id="save" title="Unsaved changes: click to save (Ctrl+S)" hidden><i></i></button><span id="tlmap" class="ell"></span></div>
+  <div>
+    <div id="gamebox"><span id="game"></span>
+      <button id="playgame" class="onlyedit" title="Play in game: save, and the replay bot plays the whole run at normal speed"><i data-ic="play"></i>Play</button>
+      <button id="recfrombtn" class="onlyedit" title="Record from here: the game plays you to this tick, then records you (R)"><i data-ic="record" class="rec"></i>Record</button></div>
+    <span class="sep onlyedit"></span>
+    <button id="toexport" class="onlyedit" title="Export: the run to video, with SVR">Export</button>
+    <button id="setbtn" class="ib" title="Settings: saving, editing, the camera and the keyboard (Ctrl+,)"><i data-ic="settings"></i></button>
+  </div>
+</header>
+<div id="barmenu" hidden></div>
+<div id="app">
   <div id="errors"></div>
   <div id="main">
     <section class="panel" id="moves">
@@ -589,7 +569,7 @@
     <button id="lookbtn2" title="Look: generate the pitch replays show (L)">Look…</button>
     <label class="chk" title="Auto bhop: holding jump jumps again as you land, as on surf servers"><input id="autobhop" type="checkbox">Auto bhop</label>
     <span id="lengthtxt" class="muted" title="The timeline's length: Insert, Delete and Add a move change it"></span>
-    <span class="grow"></span>
+    <span id="status"></span>
     <button id="tlshowbtn" title="What the timeline shows, and which of it to show">Timeline<i data-ic="chevron-down"></i></button>
     <button id="fitbtn" title="See the whole timeline (F)">Fit</button>
   </div>
@@ -639,132 +619,107 @@
   </div>
 </div>
 
-<div id="menu" hidden>
-  <div class="menubox">
-    <button class="helpbtn" title="Help for this page (F1)">?</button>
-    <nav class="menunav">
-      <div class="brand">
-        <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="#1a2130"/>
-          <path d="M12 44 C 22 46, 26 30, 34 26" stroke="#ff4848" stroke-width="5" fill="none" stroke-linecap="round"/>
-          <path d="M34 26 C 42 22, 45 34, 54 16" stroke="#f2f2f2" stroke-width="5" fill="none" stroke-linecap="round"/>
-          <circle cx="34" cy="26" r="5.5" fill="#ffd640" stroke="#141820" stroke-width="2"/></svg>
-        TASurf
+<div id="startpage" class="page" hidden>
+  <section class="panel" id="maps"><div class="phead"><span class="ptitle">Maps</span></div><div id="maplist"></div></section>
+  <section class="panel">
+    <div class="phead"><span class="ptitle">Timelines</span>
+      <input id="filesearch" type="search" placeholder="Search by name or map" title="Enter opens the first match">
+      <select id="filesort" title="The order"><option value="newest">Newest first</option><option value="name">By name</option><option value="longest">Longest first</option></select>
+      <button id="newbtn" class="primary" title="From a start position or a recording made in the game"><i data-ic="plus"></i>New</button></div>
+    <div id="filelist"></div>
+  </section>
+  <section class="panel" id="filepane">
+    <div id="picked" hidden>
+      <div id="pickthumb"></div>
+      <b id="pickname" class="ell"></b>
+      <div class="kv"><span class="k">Map</span><span id="pickmap" class="ell"></span><span class="k">Length</span><span id="picklen"></span><span class="k">Edited</span><span id="pickedit"></span></div>
+      <button id="openplay" class="primary big"></button>
+      <button id="openonly" class="big"></button>
+      <div class="two"><button id="exportfile">Export video</button><button id="dupfile">Duplicate…</button></div>
+      <div id="pickwhy" class="note warn"></div>
+    </div>
+    <span class="push"></span>
+    <section class="igrp closed" id="gamesetup"><header><i data-ic="chevron-down" class="chev"></i>Game setup<span class="sum" id="su_sum"></span></header>
+      <div class="ibody">
+        <div id="su_checks"></div>
+        <div class="prow"><span class="pl">Game</span><span class="pc"><input id="su_game" type="text" spellcheck="false" placeholder="Counter-Strike Source's folder"><button data-browse="su_game">Browse…</button></span></div>
+        <div class="prow"><span class="pl">SVR</span><span class="pc"><input id="su_svr" type="text" spellcheck="false" placeholder="the folder with svr_launcher64.exe"><button data-browse="su_svr">Browse…</button></span></div>
+        <div class="prow"><span class="pl">Project</span><span class="pc"><input id="su_project" type="text" spellcheck="false" placeholder="your timelines and videos"
+          title="Timelines are kept in its timelines folder, exported videos in videos"><button data-browse="su_project">Browse…</button></span></div>
+        <div class="prow"><span class="pl">Window</span><span class="pc"><select id="su_preset" title="The game's window. Videos are exported at this size">
+          <option value="screen">This screen</option><option value="1920x1080">1920 × 1080</option><option value="2560x1440">2560 × 1440</option>
+          <option value="3840x2160">3840 × 2160</option><option value="1280x720">1280 × 720</option><option value="custom">Custom</option></select>
+          <label class="chk"><input id="su_borderless" type="checkbox">no border</label></span></div>
+        <div class="prow" id="su_size" hidden><span class="pl"></span><span class="pc"><span class="field"><input id="su_width" type="number" min="320" max="7680" step="1"><span class="u">×</span></span>
+          <span class="field"><input id="su_height" type="number" min="240" max="7680" step="1"><span class="u">px</span></span></span></div>
+        <label class="chk" title="Metamod's loader is renamed while no TASurf session runs, so a game you start from Steam is stock"><input id="su_sessions" type="checkbox">Keep SourceMod off outside TASurf</label>
+        <div class="note bad" id="su_msg"></div>
       </div>
-      <button class="navbtn" data-back><i data-ic="chevron-left" class="ico"></i>Back to editing</button>
-      <button class="navbtn" data-page="session"><i data-ic="gamepad" class="ico"></i>Game &amp; folders</button>
-      <button class="navbtn" data-page="open"><i data-ic="folder" class="ico"></i>Open timeline</button>
-      <button class="navbtn" data-page="new"><i data-ic="file-plus" class="ico"></i>Create timeline</button>
-      <div class="navfoot">
-        <span id="menugame" class="gchip"></span>
-      </div>
-    </nav>
-    <section id="menupage">
-      <div data-page="session" hidden>
-        <div class="pagehead"><h2>Game &amp; folders</h2></div>
-        <p class="hint">TASurf starts CS:S on the map you pick, through SVR for video, with SourceMod on for that session only.</p>
-        <div id="su_form" class="session">
-          <span class="rgrp">Folders</span>
-          <div class="prow"><span class="pl">Game</span><span class="pc"><input id="su_game" type="text" spellcheck="false"
-            placeholder="Counter-Strike Source's folder"><button data-browse="su_game">Browse…</button></span></div>
-          <div class="prow" id="su_gamenoterow"><span class="pl"></span><span class="pc muted" id="su_gamenote"></span></div>
-          <div class="prow"><span class="pl">SVR</span><span class="pc"><input id="su_svr" type="text" spellcheck="false"
-            placeholder="the folder with svr_launcher64.exe"><button data-browse="su_svr">Browse…</button></span></div>
-          <div class="prow" id="su_svrnoterow"><span class="pl"></span><span class="pc muted" id="su_svrnote"></span></div>
-          <div class="prow"><span class="pl">Project</span><span class="pc"><input id="su_project" type="text" spellcheck="false"
-            placeholder="your timelines and videos"><button data-browse="su_project">Browse…</button></span></div>
-          <div class="prow"><span class="pl"></span><span class="pc muted"><span>Timelines are kept in its <b>timelines</b> folder, exported
-            videos in <b>videos</b>.</span></span></div>
-          <span class="rgrp">Session</span>
-          <div class="prow"><span class="pl">Map</span><span class="pc"><select id="su_map"></select></span></div>
-          <div class="prow"><span class="pl">Game window</span><span class="pc"><select id="su_preset">
-            <option value="screen">This screen</option><option value="1920x1080">1920 × 1080</option><option value="2560x1440">2560 × 1440</option>
-            <option value="3840x2160">3840 × 2160</option><option value="1280x720">1280 × 720</option><option value="custom">Custom</option></select>
-            <span class="field"><input id="su_width" type="number" min="320" max="7680" step="1"><span class="u">×</span></span>
-            <span class="field"><input id="su_height" type="number" min="240" max="7680" step="1"><span class="u">px</span></span>
-            <label class="chk"><input id="su_borderless" type="checkbox">borderless</label></span></div>
-          <div class="prow"><span class="pl"></span><span class="pc muted">Videos are exported at this size. The game runs in this window behind
-            TASurf.</span></div>
-          <div class="prow"><span class="pl"></span><span class="pc"><label class="chk"><input id="su_sessions" type="checkbox">Keep SourceMod off
-            when I start CS:S from Steam (on only in TASurf's sessions)</label></span></div>
-          <span class="rgrp">Checks</span>
-          <div class="checks" id="su_checks"></div>
-          <div id="su_launchrow"><button id="su_launch" class="primary" title="Start CS:S through SVR on this map"><i data-ic="play"></i>Launch</button>
-            <span id="su_foot" class="muted"></span></div>
-          <div id="su_progress"></div>
-        </div>
-      </div>
-
-      <div data-page="open" hidden>
-        <div class="pagehead"><h2>Open a timeline</h2>
-          <input id="menusearch" type="search" placeholder="Search by name or map" title="Enter opens the first match"></div>
-        
-        <div id="openmsg" class="msg bad"></div>
-        <div id="openlist"></div>
-      </div>
-
-      <div data-page="new" hidden>
-        <h2>Create a timeline</h2>
-        <div class="seg tabs newtabs" id="newseg">
-          <button data-src="start">From a start position</button><button data-src="rec">From a recording</button><button data-src="copy">Copy a timeline</button>
-        </div>
-        <div data-srcpage="start">
-          <p class="hint">Capture a start in the game with <code>tas_setstart name</code> (edit mode): the timeline starts there, facing the same way.</p>
-          <div id="startlist" class="picklist"></div>
-          <div class="form">
-            <div class="prow"><span class="pl">Name</span><span class="pc"><input id="newname" spellcheck="false"></span></div>
-            <div class="prow"><span class="pl">Length</span><span class="pc"><span class="field"><input id="newlen" type="number" min="1" step="1" value="660"><span class="u">ticks</span></span><span id="newlenhint" class="muted"></span></span></div>
-            <div class="prow" id="startmaprow" hidden><span class="pl">Map</span><span class="pc"><input id="startmap" spellcheck="false" title="This start position doesn't say which map it's on"></span></div>
-          </div>
-          <button id="createbtn" class="primary">Create and open</button>
-        </div>
-        <div data-srcpage="rec" hidden>
-          <p class="hint">Your own play, saved with <code>tas_record</code> in the game. The timeline starts as an exact copy of it.</p>
-          <div id="reclist" class="picklist"></div>
-          <div class="form"><div class="prow"><span class="pl">Name</span><span class="pc"><input id="recname" spellcheck="false"></span></div></div>
-          <button id="recbtn" class="primary">Import and open</button>
-        </div>
-        <div data-srcpage="copy" hidden>
-          <p class="hint">A copy under a new name, to try something without touching the original.</p>
-          <div id="copylist" class="picklist"></div>
-          <div class="form"><div class="prow"><span class="pl">Name</span><span class="pc"><input id="copyname" spellcheck="false"></span></div></div>
-          <button id="copybtn" class="primary">Copy and open</button>
-        </div>
-        <div id="newmsg" class="msg"></div>
-      </div>
-
     </section>
-  </div>
+  </section>
 </div>
 
-<div id="exportpage" hidden>
-  <div class="exportbox">
-    <button class="helpbtn" title="Help for this page (F1)">?</button>
-    <header class="xhead"><button data-back title="Back to editing (Esc)"><i data-ic="chevron-left"></i>Back</button><h2>Export</h2><span class="muted">the run to video, with SVR</span></header>
-    <div class="xbody">
-      <section class="xsettings">
-        <div id="x_form" class="xsettings" style="padding: 0; overflow: visible">
-      <span class="rgrp">Video</span>
-      <div class="prow"><span class="pl">Format</span><span class="pc"><select id="r_encoder">
+<dialog id="newdlg"><form id="newform">
+  <div class="dlghead" id="newtitle">New timeline</div>
+  <div id="newgame"><span class="pl">In the game, on</span><select id="newon" class="grow1" title="The maps the game has"></select><button type="button" id="newgogame"></button></div>
+  <div id="newsources"></div>
+  <div class="dlgbody">
+    <div class="prow"><span class="pl">Name</span><span class="pc"><input id="newname" class="grow1" spellcheck="false"></span></div>
+    <div class="prow" id="newlenrow"><span class="pl">Length</span><span class="pc"><span class="field"><input id="newlen" type="number" min="0.1" step="any" value="9.9"><span class="u">s</span></span></span></div>
+    <div class="prow" id="newmaprow" hidden><span class="pl">Map</span><span class="pc"><input id="newmap" class="grow1" spellcheck="false" title="This start position doesn't say which map it's on"></span></div>
+    <div class="note bad" id="newmsg"></div>
+  </div>
+  <div class="dlgfoot"><button type="button" id="newcancel">Cancel</button><button id="newgo" class="primary">Create and open</button></div>
+</form></dialog>
+
+<div id="exportpage" class="page" hidden>
+  <section class="panel" id="xpreview">
+    <div class="pvstage" id="pvstage"><div class="pvframe" id="pvframe"><canvas id="pvcanvas"></canvas><div id="pvmsg"></div></div></div>
+    <div class="pvnote" id="pvnote"></div>
+    <div class="pvbar">
+      <button id="pvplay" class="primary" title="Play the preview at the game's speed"><i data-ic="play"></i></button>
+      <input id="pvtick" type="range" min="0" max="0" step="1" value="0" title="The tick to preview">
+      <span id="pvtime">0.000 s</span>
+    </div>
+  </section>
+  <section class="panel" id="xside">
+    <div id="x_form">
+      <div class="xmain">
+        <div class="prow"><span class="pl">For</span><span class="seg" id="x_for"><button type="button" data-for="share" title="H.264 in an mp4: small, plays anywhere">Sharing</button><button
+          type="button" data-for="edit" title="DNxHR in a mov: large, made for editing">Video editor</button></span></div>
+        <div class="prow"><span class="pl">Frame rate</span><span class="seg" id="x_fps"><button type="button" data-fps="60">60</button><button type="button" data-fps="120">120</button><button
+          type="button" data-fps="240">240</button></span></div>
+        <div class="prow"><span class="pl">Add</span><label class="chk"><input id="r_velo" type="checkbox">Speed on screen</label></div>
+        <div class="prow"><span class="pl"></span><label class="chk" title="Blends many frames into each one, as a camera does"><input id="r_motion_blur" type="checkbox">Motion blur</label></div>
+        <div class="prow"><span class="pl"></span><label class="chk" title="Record the game's sound too"><input id="r_audio" type="checkbox">Sound</label></div>
+        <div class="prow"><span class="pl">Name</span><span class="field wide"><input id="x_name" type="text" spellcheck="false" maxlength="68"
+          title="The video's name: letters, digits, - _ and . (a space becomes _). Empty: the timeline's"><span class="u" id="x_ext">.mp4</span></span></div>
+        <div class="note" id="x_namenote"></div>
+        <button id="rgo" class="primary big" title="Save, bake, and record the run in the game"><i data-ic="record"></i>Render video</button>
+        <div class="note" id="rstate"></div>
+      </div>
+      <section class="igrp closed" id="x_more"><header><i data-ic="chevron-down" class="chev"></i>More settings<span class="sum" id="rsize" title="The video's size is the game window's: Game setup, on the start screen"></span></header>
+        <div class="ibody">
+          <span class="rgrp">Video</span>
+          <div class="prow"><span class="pl">Format</span><span class="pc"><select id="r_encoder">
         <option value="libx264">H.264: small files, to share</option><option value="libx264_444">H.264 4:4:4: more colour, fewer players</option>
         <option value="dnxhr">DNxHR: large files, for a video editor</option></select>
         <select id="r_container" title="The file type (DNxHR: mov or mkv)"><option>mp4</option><option>mkv</option><option>mov</option></select></span></div>
-      <div class="prow"><span class="pl">Frame rate</span><span class="pc"><span class="field"><input id="r_fps" type="number" min="1" max="1000" step="1"><span class="u">fps</span></span>
-        <label class="chk" title="Record the game's sound too"><input id="r_audio" type="checkbox">sound</label></span></div>
-      <div class="prow" data-enc="x264"><span class="pl">Quality</span><span class="pc"><span class="field"><input id="r_crf" type="number" min="0" max="52" step="1"><span class="u">CRF</span></span>
+          <div class="prow"><span class="pl">Frame rate</span><span class="pc"><span class="field"><input id="r_fps" type="number" min="1" max="1000" step="1"><span class="u">fps</span></span></span></div>
+          <div class="prow" data-enc="x264"><span class="pl">Quality</span><span class="pc"><span class="field"><input id="r_crf" type="number" min="0" max="52" step="1"><span class="u">CRF</span></span>
         <span class="muted ell" id="r_crfnote">lower is better and larger</span></span></div>
       <div class="prow" data-enc="x264"><span class="pl">Encoding</span><span class="pc"><select id="r_preset" title="Slower makes slightly smaller files and takes much longer"></select>
         <label class="chk" title="Every frame a keyframe: very large files, fast to edit"><input id="r_intra" type="checkbox">keyframes only</label></span></div>
       <div class="prow" data-enc="dnxhr"><span class="pl">Quality</span><span class="pc"><select id="r_dnxhr_profile">
         <option value="hq">high</option><option value="sq">standard</option><option value="lb">low (quick tests)</option></select></span></div>
-      <span class="rgrp">Motion blur</span>
-      <div class="prow"><span class="pl"></span><span class="pc"><label class="chk"><input id="r_motion_blur" type="checkbox">on</label>
-        <span class="muted ell">blends many frames into each one, as a camera does</span></span></div>
-      <div class="prow" data-on="r_motion_blur"><span class="pl">Samples</span><span class="pc"><span class="field"><input id="r_blur_mult" type="number" min="2" max="1000" step="1"><span class="u">× fps</span></span>
+          <div class="prow"><span class="pl">After the end</span><span class="pc"><span class="field" title="Video after the last tick"><input id="r_tail" type="number" min="0" max="10" step="0.1"><span class="u">s</span></span></span></div>
+          <div class="prow"><span class="pl"></span><label class="chk"><input id="r_viewmodel" type="checkbox">Show the weapon</label></div>
+          <span class="rgrp" data-on="r_motion_blur">Motion blur</span>
+          <div class="prow" data-on="r_motion_blur"><span class="pl">Samples</span><span class="pc"><span class="field"><input id="r_blur_mult" type="number" min="2" max="1000" step="1"><span class="u">× fps</span></span>
         <span class="field"><input id="r_blur_exposure" type="number" min="0" max="1" step="0.05"><span class="u">exposure</span></span></span></div>
-      <span class="rgrp">Speed on screen</span>
-      <div class="prow"><span class="pl"></span><span class="pc"><label class="chk"><input id="r_velo" type="checkbox">on</label>
-        <select id="r_velo_length" data-on="r_velo" title="Which speed"><option value="xy">horizontal</option><option value="xyz">3D</option><option value="z">vertical</option></select></span></div>
-      <div class="prow" data-on="r_velo"><span class="pl">Font</span><span class="pc"><select id="r_velo_font" title="The fonts installed on this computer"></select>
+          <span class="rgrp" data-on="r_velo">Speed on screen</span>
+          <div class="prow" data-on="r_velo"><span class="pl">Speed</span><span class="pc"><select id="r_velo_length" title="Which speed"><option value="xy">horizontal</option><option value="xyz">3D</option><option value="z">vertical</option></select></span></div>
+          <div class="prow" data-on="r_velo"><span class="pl">Font</span><span class="pc"><select id="r_velo_font" title="The fonts installed on this computer"></select>
         <span class="field"><input id="r_velo_size" type="number" min="4" max="400" step="1"><span class="u">pt</span></span>
         <select id="r_velo_weight"></select><select id="r_velo_style"></select></span></div>
       <div class="prow" data-on="r_velo"><span class="pl">Colours</span><span class="pc"><input id="r_velo_color" type="color" title="The text">
@@ -777,60 +732,38 @@
         <span class="field" title="How often the number changes"><input id="r_velo_fps" type="number" min="1" max="1000" step="1"><span class="u">/ s</span></span></span></div>
       <div class="prow" data-on="r_velo"><span class="pl">Delay</span><span class="pc"><span class="field"><input id="r_lagcomp" type="number" min="0" max="2" step="0.01"><span class="u">s</span></span>
         <span class="muted ell">shifts the number back to match the picture</span></span></div>
-      <span class="rgrp">Camera</span>
-      <div class="prow"><span class="pl"></span><span class="pc"><label class="chk"><input id="r_viewmodel" type="checkbox">show the weapon</label>
-        <span class="field" title="Video after the last tick"><input id="r_tail" type="number" min="0" max="10" step="0.1"><span class="u">s after</span></span></span></div>
         </div>
-      </section>
-      <section class="xpreview" id="xpreview">
-        <div class="pvstage" id="pvstage"><div class="pvframe" id="pvframe"><canvas id="pvcanvas"></canvas><div id="pvmsg"></div></div></div>
-        <div class="pvbar">
-          <button id="pvplay" title="Play the preview at the game's speed"><i data-ic="play"></i></button>
-          <input id="pvtick" type="range" min="0" max="0" step="1" value="0" title="The tick to preview">
-          <span id="pvtime">0.000 s</span>
-        </div>
-        <div class="pvnote" id="pvnote"></div>
-      </section>
-      <section class="xside">
-        <div class="xcard">
-          <div class="kv"><span class="k">Timeline</span><span id="x_tl">–</span><span class="k">Size</span><span id="rsize">–</span>
-            <span class="k">To</span><span id="x_out">–</span></div>
-          <div class="xname"><span class="k">Name</span><span class="field"><input id="x_name" type="text" spellcheck="false" maxlength="68"
-            title="The video's name: letters, digits, - _ and . (a space becomes _). Empty: the timeline's"><span class="u" id="x_ext">.mp4</span></span></div>
-          <div class="note" id="x_namenote"></div>
-          <button id="rgo" class="primary" title="Save, bake, and record the run in the game"><i data-ic="record" class="rec"></i>Render</button>
-          <div class="note" id="rstate"></div>
-        </div>
-        <span class="rgrp">Videos</span>
-        <div id="x_videos"></div>
       </section>
     </div>
-  </div>
+    <span class="push"></span>
+    <section class="igrp closed" id="x_vids"><header><i data-ic="chevron-down" class="chev"></i>Videos<span class="sum" id="x_count"></span></header>
+      <div class="ibody"><div id="x_videos"></div><div class="note" id="x_out"></div></div></section>
+  </section>
 </div>
 
 <aside id="helpdrawer" hidden>
   <header><span id="helptitle">Help</span><button id="helpclose" title="Close (Esc or F1)"><i data-ic="x"></i></button></header>
   <div id="helpbody">
-    <div data-help="setup" class="help">
+    <div data-help="start" class="help">
       <h3>Getting started</h3>
       <ol>
-        <li><b>Game &amp; folders.</b> TASurf finds Counter-Strike: Source in your Steam libraries and SVR in the usual places; pick
-          them with Browse… only when it can't. Pick a map and press <b>Launch</b>: the game starts through SVR in a window behind
-          TASurf. Join a team: you fly in edit mode (noclip, no weapons), and the replay bot <b>TAS</b> joins your team. It plays
+        <li><b>Start the game.</b> Press <b>New</b>, pick a map and <b>Start the game</b>. It starts through SVR in a window behind
+          TASurf. TASurf finds Counter-Strike: Source and SVR itself; when it can't, <b>Game setup</b> opens for you to pick their folders. Join a team: you fly in edit mode (noclip, no weapons), and the replay bot <b>TAS</b> joins your team. It plays
           everything the editor sends, so you can watch from anywhere.</li>
         <li><b>Capture a start.</b> Fly to where the run should begin and type <code>tas_setstart name</code> in the game's console.
           Or record yourself playing: <code>tas_mode record</code>, then <code>tas_record</code> to start and again to save (bind it to a key).</li>
-        <li><b>Create a timeline</b> (Create timeline): from that start position, from your recording, or as a copy.</li>
+        <li><b>Create the timeline</b>: the start position or recording shows up in the New window. Pick it and give it a name.</li>
+        <li><b>Come back to it</b>: pick it on the start screen and press <b>Open and start the game</b> (or double-click it). The game starts on its map.</li>
         <li><b>Edit</b> it (the game previews every edit), and <b>Export</b> it to video.</li>
       </ol>
-      <h3>Folders and settings</h3>
+      <h3>Game setup</h3>
       <p class="hint">The project folder holds your timelines (its <code>timelines</code> folder) and exported videos (<code>videos</code>).
-        With "Keep SourceMod off", Metamod's loader is renamed while no TASurf session runs, so a game you start from Steam is
+        With "Keep SourceMod off outside TASurf", Metamod's loader is renamed while no TASurf session runs, so a game you start from Steam is
         stock; if a session ends without TASurf (it was closed first, or crashed), it goes off again the next time TASurf starts.
         The game window's size is also the size of exported videos. Everything here is kept in <code>tasurf.local.json</code>.</p>
       <h3>Another map</h3>
-      <p class="hint">Pick it under Game &amp; folders and Launch, or load it in the game's console (<code>map name</code>). Open
-        timeline shows the loaded map's timelines first, and Create timeline its start positions.</p>
+      <p class="hint">The game changes to the map of the timeline you open. For a map without timelines, press New and pick it there.
+        The list on the left narrows the timelines to one map; a green dot is the map the game is on.</p>
       <h3>In the game's console</h3>
         <div class="kv">
           <span class="k">tas_mode [edit|record]</span><span>edit: noclip, no weapons (the default); record: play normally, for tas_record</span>
@@ -906,7 +839,7 @@
     <div data-help="export" class="help">
       <h3>How it works</h3>
       <ol>
-        <li><b>Render</b> saves and bakes the timeline, as Run does. In the game you're moved to the spectators and watch the replay
+        <li><b>Render video</b> saves and bakes the timeline, as Run does. In the game you're moved to the spectators and watch the replay
           bot in first person (with the replay pitch from Look); the path drawings are hidden.</li>
         <li>The bot plays the run at normal speed (slower with motion blur, which renders many frames for each one). SVR records from
           tick 0 to the last tick, plus the seconds after it you set.</li>
@@ -914,11 +847,13 @@
           never replaces another file: <code>name.mp4</code>, then <code>name_2.mp4</code>, …</li>
       </ol>
       <h3>Before you export</h3>
-      <p class="hint">The game must have been started from Setup (Launch), through SVR: TASurf checks that SVR is in it, because
+      <p class="hint">The game must have been started from TASurf, through SVR: TASurf checks that SVR is in it, because
         without SVR the game's own <code>startmovie</code> writes thousands of image files instead. The video's size is the game
-        window's, set in Setup.</p>
+        window's: Game setup, on the start screen.</p>
       <h3>The settings</h3>
       <div class="kv">
+        <span class="k">For</span><span>Sharing: H.264 in an mp4, small and plays anywhere. Video editor: DNxHR in a mov, large and made for editing. The rest is under
+          More settings</span>
         <span class="k">Format</span><span>H.264 in mp4 for small files to share; H.264 4:4:4 keeps more colour but fewer players play
           it; DNxHR (mov or mkv) makes large files that video editors handle best</span>
         <span class="k">Quality</span><span>H.264's CRF: lower is better and larger, 0 is lossless. Encoding: slower presets make slightly
@@ -1037,6 +972,7 @@ const ICONS = {
   "target": `<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" ${FILL}/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>`,
   "diamond": '<path d="M12 4.5l7.5 7.5-7.5 7.5L4.5 12z"/>',
   "diamond-filled": `<path d="M12 4.5l7.5 7.5-7.5 7.5L4.5 12z" ${FILL}/>`,
+  "flag": '<path d="M6 21V4"/><path d="M6 4.500h11l-2.500 4 2.500 4H6"/>',
   "gamepad": '<path d="M7.5 7h9a5 5 0 0 1 4.9 6l-.6 3a2.6 2.6 0 0 1-4.4 1.3l-1.9-1.8h-5l-1.9 1.8a2.6 2.6 0 0 1-4.4-1.3l-.6-3A5 5 0 0 1 7.5 7z"/><path d="M8 10v3M6.5 11.5h3"/><path d="M15.5 10.5h.01M17.5 12.5h.01"/>',
   "folder": '<path d="M3.5 7.5a2 2 0 0 1 2-2h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
   "file-plus": '<path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M14 3.5v5h5"/><path d="M12 11.5v6M9 14.5h6"/>',
@@ -1747,10 +1683,10 @@ async function openTimeline(name) {
   status("opening " + name + "…");
   const r = await api("/api/open?name=" + encodeURIComponent(name));
   if (!r.doc) { status(r.error || "could not open " + name, "bad"); return false; }
-  leavePages();
   Object.assign(S, { name, doc: r.doc, norm: r.norm, preview: r.preview, analysis: r.analysis, run: r.run,
     ghost: r.ghost, runs: r.runs || [], error: r.error, warnings: r.warnings || [], dirty: false,
     undo: [], redo: [], sel: null, tick: 0, line: null, pv: r.pv || null, hash: r.hash || null, pvQueued: false });
+  setPage("edit");
   if (!S.norm) { showErrors(); status("the timeline has an error; fix it in the JSON file", "bad"); return true; }
   location.hash = name;
   $("tlname").textContent = name; $("tlmap").textContent = S.norm.map || "";
@@ -1764,11 +1700,6 @@ async function openTimeline(name) {
   lastDrawKey = null;
   syncGameDrawing();
   return true;
-}
-async function loadList() {
-  const r = await api("/api/list");
-  MENU.list = r;
-  return r;
 }
 
 // ---------------------------------------------------------------- derived data
@@ -3375,8 +3306,7 @@ function renderInspector() {
   }
   $("lengthtxt").textContent = `${plural(len, "tick")} · ${(len * dt).toFixed(2)} s`;
   $("autobhop").checked = !!S.norm.autobhop;
-  $("save").textContent = S.dirty ? "Save •" : "Save";
-  $("save").classList.toggle("dirty", !!S.dirty);
+  $("save").hidden = !S.dirty;
   $("undo").disabled = !S.undo.length; $("redo").disabled = !S.redo.length;
 }
 
@@ -3421,7 +3351,6 @@ $("autobhop").onchange = e => {
 };
 $("opn").oninput = () => render();
 $("undo").onclick = undo; $("redo").onclick = redo; $("save").onclick = save;
-$("menubtn").onclick = () => openMenu("open");
 // ---------------------------------------------------------------- viewer, panels, transport
 VIS.open = true;  // the viewer is always there (the path and 3D views draw only while it is)
 document.querySelectorAll("#showpop [data-vis], #tlpop [data-vis]").forEach(cb => {  // a setting in both menus stays in step
@@ -3470,8 +3399,6 @@ $("detailshead").onclick = () => { LAYOUT.details = !LAYOUT.details; saveLayout(
 $("maxbtn").onclick = () => { LAYOUT.max = !LAYOUT.max; saveLayout(); applyLayout(); };
 window.addEventListener("resize", applyLayout);
 $("fitbtn").onclick = () => { if (S.norm) { S.view = { start: -S.norm.length * 0.02, span: S.norm.length * 1.04 }; render(); } };
-
-setInterval(() => { if (!menuOpen()) loadList().catch(() => { /* the game status says so */ }); }, 15000);
 
 // Transport: play the run at the game's own speed (or slower), as Resolve plays a clip.
 const PLAY = { on: false, loop: false, speed: 1, t0: 0, tick0: 0, last: -1, pending: false };
@@ -3541,10 +3468,7 @@ $("tpnext").onclick = () => { if (S.norm) { moveTick(S.tick + 1); centerOnTick()
 $("tploop").onclick = () => { PLAY.loop = !PLAY.loop; renderTransport(); };
 $("tpspeed").onchange = e => { PLAY.speed = +e.target.value; PLAY.t0 = performance.now(); PLAY.tick0 = S.tick; };
 applyLayout();
-// ---------------------------------------------------------------- main menu: open, create, help
-const MENU = { page: "open", src: "start", list: null, starts: null, startsKey: "", start: null, rec: null, copy: null,
-  named: {}, gameMap: undefined };
-function menuOpen() { return !$("menu").hidden; }
+// ---------------------------------------------------------------- words and numbers
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]); }
 function ago(mtime) {
   if (!mtime) return "";
@@ -3558,234 +3482,6 @@ function ago(mtime) {
 function secs(ticks) { return `${(ticks * dtTick()).toFixed(1)} s`; }
 function plural(n, what) { return `${n} ${what}${n === 1 ? "" : "s"}`; }
 function gameMap() { return S.game && S.game.ok ? S.game.map : null; }
-// [[map, items]]: the game's map first, then by name, items that don't know their map last
-function byMap(items) {
-  const groups = new Map();
-  for (const it of items) { const m = it.map || ""; if (!groups.has(m)) groups.set(m, []); groups.get(m).push(it); }
-  const gm = gameMap();
-  return [...groups.entries()].sort((a, b) => (b[0] === gm) - (a[0] === gm) || (!a[0]) - (!b[0]) || a[0].localeCompare(b[0]));
-}
-function mapHead(map, n, what) {
-  return `<div class="mapgroup">${map ? esc(map) : `<span class="muted">map unknown</span>`}` +
-    (map && map === gameMap() ? `<span class="badge good">loaded in the game</span>` : "") +
-    `<span class="muted">${plural(n, what)}</span></div>`;
-}
-function uniqueName(base) {
-  const taken = new Set((MENU.list && MENU.list.timelines) || []);
-  let name = base, i = 2;
-  while (taken.has(name)) name = `${base}_${i++}`;
-  return name;
-}
-function menuMsg(text, kind = "") { const el = $("newmsg"); el.textContent = text; el.className = "msg " + kind; }
-
-// The Setup page (the main menu it was): game & folders, open or create a timeline.
-async function openMenu(page) {
-  $("menusearch").value = "";
-  showPage("setup", page);
-  try { await refreshMenu(); }
-  catch (e) { $("openlist").innerHTML = `<div class="empty">Can't reach the editor server: ${esc(e)}</div>`; }
-}
-function closeMenu() { if (S.norm) showPage("edit"); }
-function showMenuPage(page) {
-  MENU.page = page;
-  $("openmsg").textContent = "";
-  document.querySelectorAll(".navbtn").forEach(b => b.classList.toggle("on", b.dataset.page === page));
-  document.querySelectorAll("#menupage > [data-page]").forEach(d => { d.hidden = d.dataset.page !== page; });
-  $("menupage").scrollTop = 0;
-  if (page === "open") setTimeout(() => { $("menusearch").focus(); drawThumbs($("openlist")); }, 0);  // drawn once it has a size
-  if (page === "session") setupRefresh();
-}
-async function refreshMenu() {
-  const [list, starts] = await Promise.all([api("/api/list"), api("/api/starts")]);
-  MENU.list = list; MENU.starts = starts; MENU.startsKey = startsKey(starts);
-  renderOpenList(); renderNew();
-}
-function startsKey(st) { return JSON.stringify((st.starts || []).map(s => [s.name, s.mtime])); }
-
-function renderOpenList() {
-  const el = $("openlist"), list = MENU.list;
-  if (!list) return;
-  if (!list.info.length) {
-    el.innerHTML = `<div class="empty">No timelines yet. <button class="primary" data-go="new">Create your first timeline</button></div>`;
-    return;
-  }
-  const q = $("menusearch").value.trim().toLowerCase();
-  const items = list.info.filter(t => !q || t.name.toLowerCase().includes(q) || (t.map || "").toLowerCase().includes(q));
-  if (!items.length) { el.innerHTML = `<div class="empty">No timeline matches “${esc(q)}”.</div>`; return; }
-  el.innerHTML = byMap(items).map(([map, ts]) => mapHead(map, ts.length, "timeline") + `<div class="tgrid">` +
-    ts.sort((a, b) => (b.mtime || 0) - (a.mtime || 0)).map(t => {
-      const meta = t.error ? esc(t.error) : [t.length != null ? secs(t.length) : null, t.runs ? plural(t.runs, "run") : "not run yet"]
-        .filter(Boolean).join(" · ");
-      return `<button class="tcard${t.error ? " bad" : ""}${t.name === S.name ? " cur" : ""}" data-open="${esc(t.name)}"` +
-        ` title="${t.length != null ? `${t.length} ticks` : ""}">` +
-        `<canvas class="thumb" data-thumb="${esc(t.name)}" data-key="${t.runs}:${t.mtime}"></canvas>` +
-        (t.name === S.name ? `<span class="badge blue">open now</span>` : "") +
-        `<span class="tcb"><span class="nm">${esc(t.name)}</span><span class="meta">${meta}</span>` +
-        `<span class="meta">edited ${ago(t.mtime)}</span></span></button>`;
-    }).join("") + `</div>`).join("");
-  drawThumbs(el);
-}
-// The start screen's pictures: each timeline's newest run from above (/api/thumb), north up, in the top view's speed
-// colours, from green (where it starts) to white (where it ends). Kept until the timeline or its runs change.
-const THUMBS = new Map();  // name -> { key, points }
-async function drawThumbs(root) {
-  for (const c of root.querySelectorAll("canvas[data-thumb]")) {
-    const name = c.dataset.thumb, key = c.dataset.key;
-    let t = THUMBS.get(name);
-    if (!t || t.key !== key) {
-      try { t = { key, points: (await api(`/api/thumb?name=${encodeURIComponent(name)}`)).points || null }; }
-      catch (e) { t = { key, points: null }; }
-      THUMBS.set(name, t);
-    }
-    if (c.isConnected) drawThumb(c, t.points);
-  }
-}
-function drawThumb(c, pts) {
-  const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
-  if (!w || !h) return;
-  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
-  const ctx = c.getContext("2d");
-  ctx.scale(dpr, dpr); ctx.fillStyle = ink("field"); ctx.fillRect(0, 0, w, h);
-  // the stretches between teleports, but not a lone point (a teleport on the last tick, to the end zone)
-  const segs = [];
-  for (const p of pts || []) { if (!p) segs.push([]); else { if (!segs.length) segs.push([]); segs[segs.length - 1].push(p); } }
-  const kept = segs.filter(sg => sg.length > 1);
-  pts = kept.flatMap((sg, i) => i ? [null, ...sg] : sg);
-  const P = kept.flat();
-  if (P.length < 2) {
-    ctx.fillStyle = ink("faint"); ctx.font = `12px ${UI_FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText("not run yet", w / 2, h / 2); return;
-  }
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-  for (const [x, y, v] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
-  const pad = 16, k = Math.min((w - 2 * pad) / Math.max(1, x1 - x0), (h - 2 * pad) / Math.max(1, y1 - y0));
-  const ox = (w - (x1 - x0) * k) / 2, oy = (h - (y1 - y0) * k) / 2;
-  const X = x => ox + (x - x0) * k, Y = y => h - oy - (y - y0) * k;
-  ctx.lineWidth = 2; ctx.lineCap = "round"; ctx.lineJoin = "round";
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i];
-    if (!a || !b) continue;
-    ctx.strokeStyle = speedColor((a[2] + b[2]) / 2, v0, v1);
-    ctx.beginPath(); ctx.moveTo(X(a[0]), Y(a[1])); ctx.lineTo(X(b[0]), Y(b[1])); ctx.stroke();
-  }
-  for (const [p, col] of [[P[0], ink("good")], [P[P.length - 1], ink("played")]]) {
-    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 3.5, 0, Math.PI * 2); ctx.fill();
-  }
-}
-window.addEventListener("resize", () => { if (!$("menu").hidden) drawThumbs($("openlist")); });
-async function menuOpenTimeline(name) {
-  if (name === S.name && S.norm) { closeMenu(); return; }
-  if (S.dirty && !confirm("Discard unsaved changes?")) return;
-  if (!await openTimeline(name)) $("openmsg").textContent = $("status").textContent;  // the menu stays, with why
-}
-
-function renderNew() {
-  document.querySelectorAll("#newseg button").forEach(b => b.classList.toggle("on", b.dataset.src === MENU.src));
-  document.querySelectorAll("[data-srcpage]").forEach(d => { d.hidden = d.dataset.srcpage !== MENU.src; });
-  renderStarts(); renderRecordings(); renderCopies();
-  $("newlenhint").textContent = "≈ " + secs(+$("newlen").value || 0);
-}
-// a default pick: the current one if it's still there, else the newest on the game's map, else the newest
-function defaultPick(current, items, newest = (a, b) => (b.mtime || 0) - (a.mtime || 0)) {
-  if (items.some(i => i.name === current)) return current;
-  const gm = gameMap(), pool = items.filter(i => i.map === gm);
-  const pick = (pool.length ? pool : items).slice().sort(newest)[0];
-  return pick ? pick.name : null;
-}
-function pickRow(kind, name, selected, side, meta, bad) {
-  return `<button class="pick${selected ? " sel" : ""}${bad ? " bad" : ""}" data-${kind}="${esc(name)}"${bad ? " disabled" : ""}>` +
-    `<span class="nm">${esc(name)}</span><span class="muted">${side}</span><span class="meta">${meta}</span></button>`;
-}
-function renderStarts() {
-  const el = $("startlist"), st = MENU.starts;
-  if (!st) return;
-  const ok = (st.starts || []).filter(s => !s.error);
-  MENU.start = defaultPick(MENU.start, ok);
-  if (!st.game) el.innerHTML = `<div class="empty">The editor can't see the game: set <code>cstrike_dir</code> in tasurf.local.json.</div>`;
-  else if (!st.starts.length) el.innerHTML = `<div class="empty">No start positions yet. In the game, fly to where your run should
-    begin and type <code>tas_setstart name</code>; it shows up here.</div>`;
-  else el.innerHTML = byMap(st.starts).map(([map, ss]) => mapHead(map, ss.length, "start position") +
-    ss.sort((a, b) => b.mtime - a.mtime).map(s => pickRow("start", s.name, s.name === MENU.start,
-      s.error ? "" : `facing ${s.yaw.toFixed(1)}°`,
-      s.error ? esc(s.error) : `at ${s.origin.map(v => v.toFixed(0)).join(", ")} · captured ${ago(s.mtime)}`, !!s.error)).join("")).join("");
-  const sel = ok.find(s => s.name === MENU.start);
-  $("startmaprow").hidden = !sel || !!sel.map;  // a start that doesn't say its map: ask for it
-  if (sel && !sel.map && !$("startmap").value) $("startmap").value = gameMap() || "";
-  if (sel && !MENU.named.start) $("newname").value = uniqueName(sel.name + "_tas");
-  $("createbtn").disabled = !sel;
-}
-function renderRecordings() {
-  const el = $("reclist"), recs = (MENU.list && MENU.list.recording_info) || [];
-  MENU.rec = defaultPick(MENU.rec, recs, () => 0);
-  if (!MENU.list) return;
-  if (!MENU.list.game) el.innerHTML = `<div class="empty">The editor can't see the game: set <code>cstrike_dir</code> in tasurf.local.json.</div>`;
-  else if (!recs.length) el.innerHTML = `<div class="empty">No recordings yet. In the game: <code>tas_mode record</code>, stand where you
-    want to start, <code>tas_record</code>, play, and <code>tas_record</code> again to save.</div>`;
-  else el.innerHTML = byMap(recs).map(([map, rs]) => mapHead(map, rs.length, "recording") +
-    rs.map(r => pickRow("rec", r.name, r.name === MENU.rec, "", r.ticks != null ? `${r.ticks} ticks (${secs(r.ticks)})` : "")).join("")).join("");
-  if (MENU.rec && !MENU.named.rec) $("recname").value = uniqueName(MENU.rec.replace(/_rec(_\d+)?$/, "") + "_edit");
-  $("recbtn").disabled = !MENU.rec;
-}
-function renderCopies() {
-  const el = $("copylist"), tls = ((MENU.list && MENU.list.info) || []).filter(t => !t.error);
-  if (!MENU.list) return;
-  MENU.copy = tls.some(t => t.name === MENU.copy) ? MENU.copy : (tls.some(t => t.name === S.name) ? S.name : defaultPick(null, tls));
-  el.innerHTML = tls.length ? byMap(tls).map(([map, ts]) => mapHead(map, ts.length, "timeline") +
-    ts.map(t => pickRow("copy", t.name, t.name === MENU.copy, "", t.length != null ? `${t.length} ticks (${secs(t.length)})` : "")).join("")).join("")
-    : `<div class="empty">No timelines to copy yet.</div>`;
-  if (MENU.copy && !MENU.named.copy) $("copyname").value = uniqueName(MENU.copy + "_copy");
-  $("copybtn").disabled = !MENU.copy;
-}
-// create or import, then open it
-async function menuCreate(path, body) {
-  if (!body.name) { menuMsg("give it a name", "bad"); return; }
-  if (S.dirty && !confirm("Discard unsaved changes?")) return;
-  menuMsg("working…");
-  const r = await api(path, body);
-  if (r.error) { menuMsg(r.error, "bad"); return; }
-  menuMsg("");
-  MENU.named = {};
-  await loadList();
-  leavePages();
-  await openTimeline(r.name);
-  const rep = r.report;
-  if (rep) status(`imported ${rep.ticks} ticks: ${rep.yaw_keys} yaw keys, ${rep.key_ranges} key ranges, ${rep.exact ? "exact" : rep.differing_ticks + " ticks differ"}`, rep.exact ? "good" : "warn");
-  else status(`created ${r.name}`, "good");
-}
-$("menu").addEventListener("click", e => {
-  const b = e.target.closest("button");
-  if (!b || b.disabled) return;
-  const d = b.dataset;
-  if (d.page) showMenuPage(d.page);
-  else if (d.go) showMenuPage(d.go);
-  else if (d.open !== undefined) menuOpenTimeline(d.open);
-  else if (d.src) { MENU.src = d.src; menuMsg(""); renderNew(); }
-  else if (d.start !== undefined) { MENU.start = d.start; renderStarts(); }
-  else if (d.rec !== undefined) { MENU.rec = d.rec; renderRecordings(); }
-  else if (d.copy !== undefined) { MENU.copy = d.copy; renderCopies(); }
-});
-$("menusearch").oninput = renderOpenList;
-$("menusearch").onkeydown = e => { if (e.key === "Enter") { const first = $("openlist").querySelector("[data-open]"); if (first) first.click(); } };
-$("newname").oninput = () => { MENU.named.start = true; };
-$("recname").oninput = () => { MENU.named.rec = true; };
-$("copyname").oninput = () => { MENU.named.copy = true; };
-$("newlen").oninput = () => { $("newlenhint").textContent = "≈ " + secs(+$("newlen").value || 0); };
-$("createbtn").onclick = () => {
-  const sel = ((MENU.starts && MENU.starts.starts) || []).find(s => s.name === MENU.start);
-  const body = { name: $("newname").value.trim(), start: MENU.start, length: Math.round(+$("newlen").value) };
-  if (sel && !sel.map) body.map = $("startmap").value.trim();
-  menuCreate("/api/create", body);
-};
-$("recbtn").onclick = () => menuCreate("/api/import", { recording: MENU.rec, name: $("recname").value.trim() });
-$("copybtn").onclick = () => menuCreate("/api/create", { name: $("copyname").value.trim(), copy: MENU.copy });
-// start positions captured in the game while the menu is open show up without a refresh
-setInterval(async () => {
-  if (!menuOpen() || MENU.page !== "new") return;
-  try {
-    const st = await api("/api/starts");
-    if (startsKey(st) !== MENU.startsKey) { MENU.starts = st; MENU.startsKey = startsKey(st); renderStarts(); }
-  } catch (e) { /* server gone: the game status says so */ }
-}, 3000);
 function dtTick() { return (S.run && S.run.tick_interval) || 0.015; }
 // ---------------------------------------------------------------- look tool (the pitch replays show)
 // A player looks roughly where they're going: down a ramp before they drop onto it, up as they
@@ -4031,6 +3727,8 @@ function renderShow() {  // only what applies: the encoder's own rows, and what'
   document.querySelectorAll("#exportpage [data-enc]").forEach(r => { r.hidden = (r.dataset.enc === "dnxhr") !== dnx; });
   document.querySelectorAll("#exportpage [data-on]").forEach(r => { r.hidden = !$(r.dataset.on).checked; });
   if (dnx && $("r_container").value === "mp4") $("r_container").value = "mov";
+  $("x_for").querySelectorAll("button").forEach(b => b.classList.toggle("on", (b.dataset.for === "edit") === dnx));
+  $("x_fps").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.fps === +$("r_fps").value));
   const lossless = +$("r_crf").value === 0;  // High 4:4:4 Predictive: Windows' own player and many others can't play it
   $("r_crfnote").textContent = lossless ? "0 is lossless, which many players (Windows' own too) can't play" : "lower is better and larger; 0 lossless";
   $("r_crfnote").style.color = lossless ? "var(--warn)" : "";
@@ -4043,22 +3741,19 @@ function renderJob(j) {  // the render under way, or the last one
     : j.state === "encoding" ? `finishing ${j.file}…` : j.state === "done" ? `saved ${j.file}` : `didn't render: ${j.error}`;
 }
 function renderVideos(list) {
+  $("x_count").textContent = list && list.length ? list.length : "none yet";
   $("x_videos").innerHTML = list && list.length ? list.map(v => `<div class="vid"><span class="nm" title="${esc(v.name)}">${esc(v.name)}</span>` +
     `<button data-vopen="${esc(v.name)}" title="Play it">Open</button><button data-vshow="${esc(v.name)}" title="Show it in its folder">Show</button>` +
     `<span class="meta">${(v.size / 1048576).toFixed(1)} MB · ${ago(v.mtime)}</span></div>`).join("")
-    : `<div class="muted">None yet: they're kept in the project's videos folder.</div>`;
+    : "";
 }
 async function exportRefresh() {
-  $("x_tl").textContent = S.norm ? `${S.norm.name} · ${S.norm.map}` : "–";
   if (!RENDER.ready) return;
   await renderFonts();
   try { RENDER.st = await api("/api/render"); } catch (e) { return; }
   renderFill(RENDER.st.settings);
-  $("rsize").textContent = `${RENDER.st.size} (the game window, set in Setup)`;
-  // the videos folder by its last two folders (all of it in the tooltip)
-  const vparts = String(RENDER.st.videos || "").split(/[\\/]+/).filter(Boolean);
-  $("x_out").textContent = vparts.length > 2 ? "…\\" + vparts.slice(-2).join("\\") : RENDER.st.videos;
-  $("x_out").title = RENDER.st.videos || "";
+  $("rsize").textContent = RENDER.st.size;
+  $("x_out").textContent = RENDER.st.videos ? `Kept in ${RENDER.st.videos}` : "";
   renderJob(RENDER.st.job); renderVideos(RENDER.st.video_list);
   if (RENDER.nameFor !== S.name) { $("x_name").value = ""; RENDER.nameFor = S.name; }  // another timeline: its own name
   videoNameShow();
@@ -4112,8 +3807,16 @@ async function renderGo() {
     }
   }, 700);
 }
+function renderChanged() { renderShow(); renderSave(); pvDraw(); videoNameShow(); }
+$("x_for").onclick = e => {
+  const to = e.target.dataset.for; if (!to || (to === "edit") === ($("r_encoder").value === "dnxhr")) return;
+  $("r_encoder").value = to === "edit" ? "dnxhr" : "libx264"; $("r_container").value = to === "edit" ? "mov" : "mp4";
+  renderChanged();
+};
+$("x_fps").onclick = e => { if (e.target.dataset.fps) { $("r_fps").value = e.target.dataset.fps; renderChanged(); } };
+for (const id of ["x_more", "x_vids"]) $(id).querySelector("header").onclick = () => $(id).classList.toggle("closed");
 document.querySelectorAll("#x_form input, #x_form select").forEach(el => {
-  el.addEventListener("change", () => { renderShow(); renderSave(); pvDraw(); videoNameShow(); });
+  el.addEventListener("change", renderChanged);
   el.addEventListener("input", () => pvDraw());  // the preview follows as you type
 });
 
@@ -4219,128 +3922,39 @@ $("x_videos").onclick = e => {
 };
 exportInit();
 
-// ---------------------------------------------------------------- the Setup page's game & folders (the desktop app)
-// Where the game, SVR and the project are, the map and the game window, and Launch (rust/src/launch.rs): the game
-// through SVR's launcher, SourceMod on for that session only.
-const SETUP = { st: null, poll: null, busy: false };
-const linkify = t => esc(t).replace(/https?:\/\/[^\s)]+/g, u => `<a href="${u}" target="_blank">${u}</a>`);
-function screenSize() { return [Math.round(screen.width * devicePixelRatio), Math.round(screen.height * devicePixelRatio)]; }
-function presetOf(w, h) {
-  const [sw, sh] = screenSize();
-  if (w === sw && h === sh) return "screen";
-  const v = `${w}x${h}`;
-  return [...$("su_preset").options].some(o => o.value === v) ? v : "custom";
+// ---------------------------------------------------------------- pages: the start screen, the editor, Export
+const PAGE = { cur: "start" };
+function showPage(p) {
+  if (p !== "start" && !S.norm) p = "start";  // nothing to edit or export yet
+  setPage(p);
+  if (p === "start") Start.show();
+  else if (p === "export") exportRefresh();
+  else render();
 }
-async function setupStatus() {
-  try { const r = await fetch("/api/setup"); if (!r.ok) return null; return await r.json(); } catch (e) { return null; }
-}
-async function setupRefresh() {
-  const st = await setupStatus();
-  if (st) setupFill(st);
-}
-function setupFill(st) {
-  SETUP.st = st;
-  const s = st.settings;
-  for (const [id, k] of [["su_game", "cstrike_dir"], ["su_svr", "svr_dir"], ["su_project", "project_dir"]]) {
-    if (document.activeElement !== $(id)) $(id).value = s[k] ? s[k].replace(/\/cstrike$/i, "") : "";
-  }
-  $("su_gamenote").innerHTML = st.found.cstrike_dir ? '<span class="found">found in your Steam library</span>' : "";
-  $("su_gamenoterow").hidden = !st.found.cstrike_dir;
-  $("su_svrnote").innerHTML = st.found.svr_dir ? '<span class="found">found automatically</span>'
-    : s.svr_dir ? "" : '<span>Not installed? <a href="https://github.com/crashfort/SourceDemoRender/releases" target="_blank">Download SVR</a>, extract it, then pick its folder.</span>';
-  $("su_svrnoterow").hidden = !$("su_svrnote").innerHTML;
-  const map = $("su_map"), cur = map.value || s.map;
-  map.innerHTML = st.maps.length ? st.maps.map(m => `<option>${esc(m)}</option>`).join("") : '<option value="">(no maps: pick the game first)</option>';
-  if (st.maps.includes(cur)) map.value = cur;
-  if (!$("su_width").value) {
-    $("su_width").value = s.width; $("su_height").value = s.height; $("su_borderless").checked = s.borderless;
-    $("su_preset").value = presetOf(s.width, s.height); $("su_sessions").checked = s.sessions_only;
-  }
-  $("su_checks").innerHTML = st.checks.map(c => `<div class="check"><i class="${c.ok ? "ok" : "bad"}">${icon(c.ok ? "check" : "x")}</i>` +
-    `<span>${esc(c.label)}</span><span>${linkify(c.detail)}</span></div>`).join("");
-  const need = st.checks.filter(c => !c.ok).map(c => c.label), ours = ["starting", "running"].includes(st.launch.state);
-  $("su_launch").disabled = SETUP.busy || need.length > 0 || st.game_running || !map.value;
-  $("su_foot").textContent = st.game_running ? (ours ? "the game is running" : "CS:S is running already: close it to launch it from TASurf")
-    : need.length ? `Needed first: ${need.join(", ")}.` : "";
-}
-function setupForm() {
-  const v = id => $(id).value.trim() || undefined;
-  return { cstrike_dir: v("su_game"), svr_dir: v("su_svr"), project_dir: v("su_project"), map: $("su_map").value || undefined,
-    width: +$("su_width").value, height: +$("su_height").value, borderless: $("su_borderless").checked, sessions_only: $("su_sessions").checked };
-}
-function setupError(msg) { $("su_progress").innerHTML = `<div class="msg bad">${linkify(msg)}</div>`; }
-async function setupSave() {
-  try {
-    setupFill(await api("/api/setup", setupForm()));
-    if (!SETUP.busy) $("su_progress").innerHTML = "";
-    await refreshMenu();  // another project: other timelines
-  } catch (e) { setupError(e.message); }
-}
-async function setupLaunch() {
-  SETUP.busy = true; $("su_launch").disabled = true;
-  $("su_progress").innerHTML = "<div>getting ready…</div>";
-  try { setupFill(await api("/api/launch", setupForm())); }
-  catch (e) { SETUP.busy = false; setupError(e.message); setupFill(SETUP.st); return; }
-  clearInterval(SETUP.poll);
-  SETUP.poll = setInterval(async () => {
-    const st = await setupStatus(); if (!st) return;
-    const l = st.launch;
-    $("su_progress").innerHTML = l.log.map(m => `<div>${esc(m)}</div>`).join("") + (l.error ? `<div class="msg bad">${linkify(l.error)}</div>` : "") +
-      (l.state === "running" ? '<div>The game is starting: join a team when it\'s in, then <button data-go="open">open a timeline →</button></div>' : "");
-    if (l.state !== "starting") { clearInterval(SETUP.poll); SETUP.busy = false; setupFill(st); }
-  }, 700);
-}
-document.querySelectorAll("#su_form [data-browse]").forEach(b => {
-  b.onclick = async () => {
-    const id = b.dataset.browse, titles = { su_game: "Pick Counter-Strike Source's folder", su_svr: "Pick SVR's folder (with svr_launcher64.exe)",
-      su_project: "Pick your TASurf project folder" };
-    b.disabled = true;
-    try { const r = await api("/api/browse", { title: titles[id], start: $(id).value }); if (r.path) { $(id).value = r.path; await setupSave(); } }
-    catch (e) { setupError(e.message); }
-    b.disabled = false;
-  };
-});
-for (const id of ["su_game", "su_svr", "su_project", "su_map", "su_borderless", "su_sessions"]) $(id).onchange = setupSave;
-$("su_preset").onchange = () => {
-  const v = $("su_preset").value;
-  if (v === "screen") [$("su_width").value, $("su_height").value] = screenSize();
-  else if (v !== "custom") [$("su_width").value, $("su_height").value] = v.split("x");
-  setupSave();
-};
-for (const id of ["su_width", "su_height"]) $(id).onchange = () => { $("su_preset").value = presetOf(+$("su_width").value, +$("su_height").value); setupSave(); };
-$("su_launch").onclick = setupLaunch;
-
-// ---------------------------------------------------------------- pages, as Resolve's: Setup, Edit, Export
-const PAGE = { cur: "setup" };
-function showPage(p, sub) {
-  if ((p === "edit" || p === "export") && !S.norm) p = "setup";  // nothing to edit or export yet
-  PAGE.cur = p;
-  document.querySelectorAll("[data-back]").forEach(b => { b.hidden = !S.norm; });  // nothing to go back to yet
-  $("menu").hidden = p !== "setup";
-  $("exportpage").hidden = p !== "export";
-  if (p === "setup") showMenuPage(sub || MENU.page);
-  if (p === "export") exportRefresh();
+function setPage(p) {
+  PAGE.cur = p; document.body.dataset.page = p;
+  $("startpage").hidden = p !== "start"; $("exportpage").hidden = p !== "export";
+  $("goback").hidden = p === "edit" || !S.norm;
   if (!$("helpdrawer").hidden) showHelp(true);  // the help follows the page
-  if (p === "edit") render();
 }
-function leavePages() { PAGE.cur = "edit"; $("menu").hidden = true; $("exportpage").hidden = true; }  // a timeline opened
 function showHelp(follow) {  // the ? and F1 open and close it; follow: just show the page's own part
   const d = $("helpdrawer");
   if (!follow && !d.hidden) { d.hidden = true; return; }
   d.hidden = false;
   document.querySelectorAll("#helpbody [data-help]").forEach(sec => { sec.hidden = sec.dataset.help !== PAGE.cur; });
-  $("helptitle").textContent = { setup: "Help · Setup", edit: "Help · Edit", export: "Help · Export" }[PAGE.cur];
+  $("helptitle").textContent = { start: "Help · Start", edit: "Help · Edit", export: "Help · Export" }[PAGE.cur];
   if (!follow) $("helpbody").scrollTop = 0;
 }
-document.querySelectorAll(".helpbtn").forEach(b => { b.onclick = () => showHelp(); });
 $("helpclose").onclick = () => { $("helpdrawer").hidden = true; };
-document.querySelectorAll("[data-back]").forEach(b => { b.onclick = () => showPage("edit"); });
-$("toexport").onclick = () => showPage("export");
+$("goback").onclick = () => showPage("edit");
 
 // The shortcuts you can change (Settings): an action, what it does, and its key as it came. A key is written as
 // [Ctrl+][Alt+][Shift+]<key>, letters and digits by where they are on the keyboard (any layout).
 const ACTIONS = [
+  ["new", "New timeline", "Ctrl+N", () => Start.openNew()],
+  ["menu", "Open", "M", () => showPage("start")],
   ["save", "Save", "Ctrl+S", () => save()],
+  ["export", "Export video", "Ctrl+E", () => showPage("export")],
   ["undo", "Undo", "Ctrl+Z", () => undo()],
   ["redo", "Redo", "Ctrl+Y", () => redo()],
   ["settings", "Settings", "Ctrl+,", () => openSettings()],
@@ -4368,7 +3982,6 @@ const ACTIONS = [
   ["selend", "Selection ends at the cursor", "]", () => { S.range = [S.range ? Math.min(S.range[0], S.tick) : S.tick, S.tick]; render(); }],
   ["fit", "Fit the whole run", "F", () => { S.view = { start: -S.norm.length * 0.02, span: S.norm.length * 1.04 }; render(); }],
   ["view3d", "Top or 3D view", "V", () => { if (window.View3D && View3D.toggle) View3D.toggle(); }],
-  ["menu", "Setup", "M", () => openMenu("open")],
 ];  // [id, label, key, run, once: held down it toggles once]
 function toggleAt(key) { pushUndo(); const before = keysNow(); toggleKey(key, S.tick); markByHand(before); changed(); }
 const CODE_KEYS = { BracketLeft: "[", BracketRight: "]", Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'",
@@ -4386,15 +3999,13 @@ function saveSettings() { try { localStorage.setItem("tasurf.settings", JSON.str
 document.addEventListener("keydown", e => {
   if (e.key === "F1") { e.preventDefault(); showHelp(); return; }
   if (e.key === "Escape" && !$("helpdrawer").hidden) { e.preventDefault(); $("helpdrawer").hidden = true; return; }
-  if (PAGE.cur === "export") {
-    if (e.key === "Escape" && !["INPUT", "SELECT"].includes(document.activeElement.tagName)) { e.preventDefault(); showPage("edit"); }
+  if (document.querySelector("dialog[open]")) return;
+  if (PAGE.cur !== "edit") {
+    const typing = PAGE.cur === "export" && ["INPUT", "SELECT"].includes(document.activeElement.tagName);
+    if (e.key === "Escape" && S.norm && !typing) { e.preventDefault(); showPage("edit"); }
     return;
   }
-  if (menuOpen()) {
-    if (e.key === "Escape" && S.norm) { e.preventDefault(); closeMenu(); }
-    return;
-  }
-  if (!S.norm || document.querySelector("dialog[open]")) return;
+  if (!S.norm) return;
   const inInput = ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName);
   const ctrl = e.ctrlKey || e.metaKey, act = actionFor(keyName(e));
   if (act && act[0] === "save") { e.preventDefault(); save(); return; }
@@ -4463,6 +4074,7 @@ document.querySelectorAll("input[name=set_cam]").forEach(r => r.onchange = () =>
     : "camera: auto-strafe smoothed", "good");
 });
 $("setbtn").onclick = openSettings;
+$("toexport").onclick = () => showPage("export");
 document.addEventListener("click", e => { if (e.target.tagName === "BUTTON") e.target.blur(); });
 window.addEventListener("hashchange", () => {
   const want = decodeURIComponent(location.hash.slice(1));
@@ -4470,6 +4082,7 @@ window.addEventListener("hashchange", () => {
 });
 window.addEventListener("beforeunload", e => { if (S.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
+const GAME = { asked: 0, was: "" };  // when its process was last looked for; what the start screen last showed of it
 async function watchGame() {
   try {
     const resp = await fetch("/api/game");
@@ -4478,13 +4091,15 @@ async function watchGame() {
     S.game = g;
     renderGameChips();
     if (S.followMap) followMap();  // a timeline opened before the game said where it is
-    if (gameMap() !== MENU.gameMap) { MENU.gameMap = gameMap(); if (menuOpen()) { renderOpenList(); renderNew(); } }
+    if (!g.ok && Date.now() - GAME.asked > 10000) { GAME.asked = Date.now(); Start.setupRefresh().then(() => renderGameChips()); }  // is it running at all?
+    const now = `${g.ok} ${gameMap()}`;
+    if (now !== GAME.was) { GAME.was = now; if (PAGE.cur === "start") Start.refresh(); }
   } catch (e) {
     S.game = null; renderGameChips("stopped");
   }
   setTimeout(watchGame, 2000);
 }
-// The game's state as a chip, in the top bar and on Setup: a dot in its colour, a few words, what you can do about it
+// The game's state in the top bar: a dot in its colour, a few words, what you can do about it
 // (start it; switch it to the timeline's map) and the details in its tooltip.
 const MAPSW = { map: null, at: 0, id: null };  // a map change asked for (the game follows the timeline you open)
 const GAME_BUSY = { running: "Playing a run", preview: "Previewing", previewing: "Previewing", recording: "Recording", rendering: "Rendering" };
@@ -4492,7 +4107,10 @@ function gameChipOf(g, stopped) {
   if (stopped || !g) return { dot: "bad", text: "Editor server stopped", tip: "The editor's server isn't answering: restart TASurf" };
   const want = S.norm && S.norm.map;
   if (!g.ok) {
-    return SETUP.st && !SETUP.st.game_running ? { dot: "bad", text: "Game not running", tip: g.detail || "", act: "start", actText: "Start…" }
+    const { st, busy, log, error } = Start.setup;
+    if (busy) return { dot: "busy", text: "Starting the game…", tip: log[log.length - 1] || "" };
+    if (st && !st.game_running) return { dot: error ? "bad" : "", text: "Game off", tip: error || "", act: "start", actText: "Start" };
+    return st && st.launch.state === "running" ? { dot: "busy", text: "Join a team in the game", tip: "The game is starting. TASurf can use it once you're on a team" }
       : { dot: "warn", text: "Game not responding", tip: g.detail || "" };
   }
   if (g.state && g.state !== "idle") return { dot: "busy", text: GAME_BUSY[g.state] || "Game busy", tip: g.detail || "" };
@@ -4501,19 +4119,17 @@ function gameChipOf(g, stopped) {
       ? { dot: "busy", text: `Switching to ${want}…`, tip: `The game is changing from ${g.map} to ${want}` }
       : { dot: "warn", text: `Game on ${g.map}`, tip: `This timeline is for ${want}`, act: "switch", actText: "Switch map" };
   }
-  return { dot: "good", text: `Game ready${g.map ? " · " + g.map : ""}`, tip: `TASurf ${g.version || "?"}${g.map ? " on " + g.map : ""}` };
+  return { dot: "good", text: "Game ready", tip: `TASurf ${g.version || "?"}${g.map ? " on " + g.map : ""}` };
 }
 function renderGameChips(stopped) {
-  const c = gameChipOf(S.game, stopped);
-  for (const el of [$("game"), $("menugame")]) {
-    el.className = `gchip ${c.dot}${c.act ? " withact" : ""}`; el.title = c.tip || "";
-    el.innerHTML = `<span class="gdot"></span><span class="gtx">${esc(c.text)}</span>` +
-      (c.act ? `<button class="gact" data-act="${c.act}">${esc(c.actText)}</button>` : "");
-  }
+  const c = gameChipOf(S.game, stopped), el = $("game");
+  el.className = c.dot; el.title = c.tip || "";
+  el.innerHTML = `<i class="gdot"></i><span class="ell">${esc(c.text)}</span>` + (c.act ? `<button class="gact" data-act="${c.act}">${esc(c.actText)}</button>` : "");
+  $("playgame").disabled = $("recfrombtn").disabled = !(S.game && S.game.ok);
 }
 document.addEventListener("click", e => {
   const b = e.target.closest(".gact"); if (!b) return;
-  if (b.dataset.act === "start") openMenu("session"); else if (b.dataset.act === "switch") { S.followMap = true; MAPSW.map = null; followMap(); }
+  if (b.dataset.act === "start") Start.startGame(); else if (b.dataset.act === "switch") { S.followMap = true; MAPSW.map = null; followMap(); }
 });
 // The game follows the timeline you open: on another map, it's asked to change to the timeline's (the plugin does
 // once no run is playing; plugin 0.15). Waits for the game to say where it is.
@@ -4521,9 +4137,12 @@ async function followMap() {
   const g = S.game, want = S.norm && S.norm.map;
   if (!want || !g) return;  // S.followMap stays: watchGame tries again
   S.followMap = false;
-  if (!g.ok || !g.map || g.map.toLowerCase() === want.toLowerCase() || MAPSW.map === want && Date.now() - MAPSW.at < 60000) return;
+  if (g.ok && g.map && g.map.toLowerCase() !== want.toLowerCase() && !(MAPSW.map === want && Date.now() - MAPSW.at < 60000)) await switchMap(want);
+}
+async function switchMap(want) {
+  const g = S.game;
   const v = String(g.version || "0.0").split(".").map(Number);
-  if (v[0] === 0 && v[1] < 15) { status(`the game is on ${g.map}: launch it again from Setup to install the plugin that switches maps`, "warn"); return; }
+  if (v[0] === 0 && v[1] < 15) { status(`the game is on ${g.map}: close it and start it from here to install the plugin that switches maps`, "warn"); return; }
   const r = await api("/api/changemap", { map: want });
   if (r.error) { status(r.error, "bad"); return; }
   Object.assign(MAPSW, { map: want, at: Date.now(), id: r.id });
@@ -4537,14 +4156,12 @@ async function followMap() {
     }
   }
 }
-// A timeline named in the address (#name, or the desktop app's argument) opens straight away; otherwise the menu.
+// A timeline named in the address (#name, or the desktop app's argument) opens straight away; otherwise the start screen.
 async function startEditor() {
-  const r = await loadList();
+  const r = await Start.loadList();
   const want = decodeURIComponent(location.hash.slice(1));
-  if (want && r.timelines.includes(want)) { await openTimeline(want); booted(); return; }
-  const st = await setupStatus();
-  SETUP.st = st;
-  await openMenu(st && !st.game_running ? "session" : r.timelines.length ? "open" : "new");
+  if (want && r.timelines.includes(want)) await openTimeline(want);
+  else { setPage("start"); await Start.show(); }
   booted();
 }
 function booted() { document.body.classList.remove("booting"); }
@@ -4555,14 +4172,16 @@ if (window.TASURF_APP) {
   window.addEventListener("mouseup", e => { if (e.button === 3 || e.button === 4) e.preventDefault(); });  // back, forward
   for (const t of ["dragover", "drop"]) window.addEventListener(t, e => e.preventDefault());  // a dropped file isn't opened as a page
 }
-watchGame();
-startEditor().then(watchRuns).catch(err => {
-  booted();
-  status("can't reach the editor server: " + err, "bad");
-  $("menu").hidden = false;
-  $("openlist").innerHTML = `<div class="empty">Can't reach the editor server: ${esc(err)}</div>`;
+window.addEventListener("load", () => {  // every script is in
+  watchGame();
+  startEditor().then(watchRuns).catch(err => {
+    booted(); setPage("start");
+    $("filelist").innerHTML = `<div class="empty">Can't reach the editor server: ${esc(err)}</div>`;
+  });
 });
 </script>
+<script src="start.js"></script><!-- the start screen, New timeline, starting the game -->
+<script src="menubar.js"></script><!-- the top bar's menus -->
 <script src="moves.js"></script><!-- a run cut into moves -->
 <script src="panel.js"></script><!-- the Moves panel -->
 <script src="predict.js"></script><!-- the instant prediction (it needs the map's brushes: /api/mapclip) -->

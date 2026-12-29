@@ -11,7 +11,7 @@ pub mod editdoc;
 pub mod editor;
 pub mod gamefiles; // the 3D view
 pub mod interp;
-pub mod launch; // the desktop app's Setup page: finding the game and SVR, starting the game
+pub mod launch; // the desktop app's start screen: finding the game and SVR, starting the game
 pub mod physics;
 pub mod py;
 pub mod render; // the desktop app: runs to video with SVR

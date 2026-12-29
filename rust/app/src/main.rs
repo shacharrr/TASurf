@@ -4,7 +4,7 @@
 //! same file a browser gets (tasurf/editor_static/index.html); the app needs no
 //! browser.
 //!
-//! It opens on the Setup page (rust/src/launch.rs behind it): where the game, SVR
+//! It opens on the start screen (rust/src/launch.rs behind it): where the game, SVR
 //! and the project are, which map and window size, and Launch (the game through SVR);
 //! then Edit and Export.
 //!
@@ -127,7 +127,7 @@ fn page_url(port: u16, page: &str, fragment: &str) -> Url {
     url.parse().expect("a local address")
 }
 
-/// The window: the page opens on Setup, or on Edit with a timeline (the fragment). It stays hidden until the
+/// The window: the page opens on the start screen, or on the editor with a timeline (the fragment). It stays hidden until the
 /// page has loaded (its splash then shows at once), or for a few seconds at most.
 fn open_editor(app: &tauri::App, port: u16, fragment: &str) -> tauri::Result<()> {
     let handle = app.handle().clone();

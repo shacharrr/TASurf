@@ -1,5 +1,5 @@
-//! The desktop app's Setup page (game & folders) and the game it starts. TASurf is meant to be the only program a
-//! user runs for TAS work: Setup finds Counter-Strike: Source (in Steam's own list of libraries) and SVR (in the
+//! The desktop app's Game setup (on the start screen) and the game it starts. TASurf is meant to be the only program a
+//! user runs for TAS work: this finds Counter-Strike: Source (in Steam's own list of libraries) and SVR (in the
 //! usual places), asks only for what it can't find, and keeps the project folder (timelines, videos).
 //!
 //! Launching starts CS:S through SVR's launcher (so runs can be recorded to video), on the chosen map, in a
@@ -62,7 +62,7 @@ fn slashes(p: &Path) -> String {
     p.display().to_string().replace('\\', "/")
 }
 
-/// What the Setup page shows and launching uses.
+/// What the start screen shows and launching uses.
 #[derive(Clone, Debug)]
 pub struct Settings {
     pub cstrike_dir: Option<PathBuf>,
@@ -92,7 +92,7 @@ pub fn settings() -> Settings {
     }
 }
 
-/// Where the project is until Setup picks another: an installed copy (the program in its TASurf folder, as the
+/// Where the project is until Game setup picks another: an installed copy (the program in its TASurf folder, as the
 /// installer puts it) keeps timelines and videos in Documents\TASurf, since its own folder is the app's and is
 /// replaced by updates; a source checkout (the program under rust/target) in the TASurf folder itself.
 fn default_project_dir() -> PathBuf {
@@ -134,7 +134,7 @@ pub fn videos_dir() -> PathBuf {
     settings().project_dir.join("videos")
 }
 
-/// Save what the Setup page sent (only the keys it has; the rest of tasurf.local.json stays).
+/// Save what the start screen sent (only the keys it has; the rest of tasurf.local.json stays).
 pub fn save(body: &Value) -> Result<Settings, String> {
     let mut m = read_local();
     let text = |k: &str| body.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
@@ -479,7 +479,7 @@ fn install_plugin(cstrike: &Path, log: &dyn Fn(String)) -> Result<(), String> {
     Ok(())
 }
 
-// ---------------------------------------------------------------- what the Setup page shows
+// ---------------------------------------------------------------- what the start screen shows
 
 fn check(id: &str, ok: bool, label: &str, detail: String) -> Value {
     json!({"id": id, "ok": ok, "label": label, "detail": detail})
@@ -501,7 +501,7 @@ fn svr_missing_libraries(svr: &Path) -> Vec<String> {
         .collect()
 }
 
-/// What the searches found, once per run of the app (the Setup page asks again and again while a launch is
+/// What the searches found, once per run of the app (the start screen asks again and again while a launch is
 /// under way, and a Downloads folder can be big).
 fn found() -> (Option<PathBuf>, Option<PathBuf>) {
     static FOUND: std::sync::OnceLock<(Option<PathBuf>, Option<PathBuf>)> = std::sync::OnceLock::new();

@@ -225,7 +225,7 @@ docs/timeline-format.md     timeline JSON reference
 docs/file-formats.md        baked file, start file, run CSV and metadata formats
 docs/design.md              determinism model, reset sequence, known limits, later milestones
 timelines/example_surf.json example timeline for surf_beginner
-tasurf/editor_static/       the editor page (index.html), its Moves panel (moves.js, panel.js), 3D view (view3d.js) and prediction (predict.js, movement.wasm)
+tasurf/editor_static/       the editor page (index.html), its start screen (start.js), menus (menubar.js), Moves panel (moves.js, panel.js), 3D view (view3d.js) and prediction (predict.js, movement.wasm)
 tests/                      the prediction against recorded runs (Node), and those runs cut small
 rust/                       the back end: baker, checks, editor server, command line
   src/                      one module per job: timeline.rs, interp.rs, bake.rs, editdoc.rs, editor.rs, ...
@@ -257,7 +257,7 @@ It finds the TASurf folder from the current folder or its own location (set `TAS
 `tasurf.local.json`, or `TASURF_CSTRIKE` and `TASURF_SPCOMP`. `tasurf editor` opens the editor in your browser; the page is
 read from `tasurf/editor_static/index.html`, with a copy built into the program if that file isn't there.
 
-1. `copy tasurf.local.example.json tasurf.local.json` and fix `cstrike_dir` (the desktop app's Setup page does
+1. `copy tasurf.local.example.json tasurf.local.json` and fix `cstrike_dir` (the desktop app's Game setup, on its start screen, does
    this for you).
 2. Build the plugin, and install it into the game (the app's **Launch ▶** installs it too):
 
@@ -295,7 +295,7 @@ rust/target/release/tasurf-editor.exe surf_beginner_edit
   files.
 * Windows needs the WebView2 runtime, which Windows 11 has built in. On macOS and Linux the same code builds
   (Linux needs `webkit2gtk-4.1`; see https://v2.tauri.app/start/prerequisites/).
-* The icon is drawn by `rust/app/icons/make_icons.py` (needs Python and Pillow).
+* The icon is drawn by `rust/app/icons/make_icons.py` from `logo.svg` and `logo-small.svg` (needs Python, Pillow and CairoSVG).
 
 ### Installer
 

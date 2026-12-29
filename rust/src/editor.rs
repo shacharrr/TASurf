@@ -46,6 +46,8 @@ const INDEX_FALLBACK: &str = include_str!("../../tasurf/editor_static/index.html
 const VIEW3D_FALLBACK: &str = include_str!("../../tasurf/editor_static/view3d.js"); // 3D view
 const MOVES_FALLBACK: &str = include_str!("../../tasurf/editor_static/moves.js"); // a run cut into moves
 const PANEL_FALLBACK: &str = include_str!("../../tasurf/editor_static/panel.js"); // the Moves panel
+const START_FALLBACK: &str = include_str!("../../tasurf/editor_static/start.js"); // the start screen
+const MENUBAR_FALLBACK: &str = include_str!("../../tasurf/editor_static/menubar.js"); // the top bar's menus
 const PREDICT_FALLBACK: &str = include_str!("../../tasurf/editor_static/predict.js"); // the instant prediction
 const MOVEMENT_FALLBACK: &[u8] = include_bytes!("../../tasurf/editor_static/movement.wasm"); // what it computes with
 
@@ -131,7 +133,7 @@ fn is_alnum(s: &str) -> bool {
 type Loaded = (Arc<RunCsv>, Arc<CheckReport>);
 
 pub struct Editor {
-    // where timelines are, the settings and the game's data folder: the desktop app's Setup page can change
+    // where timelines are, the settings and the game's data folder: the desktop app's start screen can change
     // them while it runs (reload)
     timelines: RwLock<PathBuf>,
     pub out_dir: PathBuf,
@@ -177,7 +179,7 @@ impl Editor {
         self.data.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// Another timelines folder and settings (the desktop app's Setup page changed them).
+    /// Another timelines folder and settings (the desktop app's start screen changed them).
     pub fn reload(&self, timelines_dir: PathBuf, cfg: Config) {
         *self.data.write().unwrap_or_else(|e| e.into_inner()) = cfg.game_data_dir();
         *self.cfg.write().unwrap_or_else(|e| e.into_inner()) = cfg;
@@ -201,7 +203,7 @@ impl Editor {
 
     // ---- listing ----------------------------------------------------------
 
-    /// Timelines and recordings, with what the Setup page shows about each (map,
+    /// Timelines and recordings, with what the start screen shows about each (map,
     /// length, runs) in "info" and "recording_info", in the same order.
     pub fn list(&self) -> Value {
         let mut timelines = glob_stems(&self.timelines_dir(), "json");
@@ -217,7 +219,7 @@ impl Editor {
                     if head.contains("@hash fnv1a32:") {
                         // written by tas_record
                         recordings.push(stem(&p));
-                        recording_info.push(recording_info_of(&stem(&p), &head));
+                        recording_info.push(recording_info_of(&stem(&p), &head, mtime(&p)));
                     }
                 }
             }
@@ -869,8 +871,8 @@ impl Editor {
         let have: Vec<i64> = version.split('.').take(2).filter_map(|p| py::parse_int(p).ok()).collect();
         if have.len() == 2 && have < RENDER_PLUGIN.to_vec() {
             return Ok(error_value(Some(&format!(
-                "the game's TASurf plugin is {}, which can't render (0.10 can): close the game and Launch it again from the \
-                 Setup page, which installs the new one",
+                "the game's TASurf plugin is {}, which can't render (0.10 can): close the game and start it again from the \
+                 start screen, which installs the new one",
                 version
             ))));
         }
@@ -1380,12 +1382,13 @@ fn exact_angles(st: &StartState) -> (f64, f64) {
     }
 }
 
-/// Map and length from the start of a recording's baked file.
-fn recording_info_of(name: &str, head: &str) -> Value {
+/// Map and length from the start of a recording's baked file, and when it was made.
+fn recording_info_of(name: &str, head: &str, made: Option<f64>) -> Value {
     let mut info = Map::new();
     info.insert("name".into(), s(name));
     info.insert("map".into(), Value::Null);
     info.insert("ticks".into(), Value::Null);
+    info.insert("mtime".into(), made.map_or(Value::Null, py::num));
     for line in py::splitlines(head) {
         if let Some(m) = line.strip_prefix("@map ") {
             info.insert("map".into(), s(py::strip(m)));
@@ -1556,7 +1559,7 @@ fn handle_get(ed: &Editor, path: &str, query: &str) -> Option<Api<Value>> {
         "/api/request" => Ok(ed.request_status(q.get("id").map(String::as_str).unwrap_or(""))),
         "/api/game" => Ok(ed.game_status()),
         "/api/starts" => Ok(ed.starts()),
-        "/api/setup" => Ok(crate::launch::status()), // the desktop app: the Setup page's game & folders
+        "/api/setup" => Ok(crate::launch::status()), // the desktop app: the start screen's Game setup
         "/api/render" => Ok(crate::render::status()), // the desktop app: render settings, the render under way
         "/api/fonts" => Ok(json!({"fonts": crate::render::fonts()})), // for the speed overlay's font
         _ => return None,
@@ -1603,7 +1606,7 @@ fn handle_post(ed: &Editor, path: &str, raw: &[u8]) -> Option<Api<Value>> {
             "/api/draw" => ed.draw(body),
             "/api/changemap" => ed.change_map(body.get("map")),
             "/api/import" => Ok(ed.import_recording(body_str(body, "recording")?, body_str(body, "name")?)),
-            // the desktop app's Setup page: settings (the editor follows the project and game folders), launching
+            // the desktop app's start screen: settings (the editor follows the project and game folders), launching
             "/api/setup" | "/api/launch" => {
                 let r = if path == "/api/setup" { crate::launch::save(&body_v).map(|_| ()) } else { crate::launch::launch(&body_v).map(|_| ()) };
                 ed.reload(crate::launch::timelines_dir(), config::load());
@@ -1651,11 +1654,13 @@ fn handle(ed: &Editor, mut stream: TcpStream) -> std::io::Result<()> {
         None => return Ok(()),
     };
     let result = match req.method.as_str() {
-        "GET" if ["/view3d.js", "/predict.js", "/moves.js", "/panel.js", "/movement.wasm"].contains(&req.path.as_str()) => {
+        "GET" if ["/view3d.js", "/predict.js", "/moves.js", "/panel.js", "/start.js", "/menubar.js", "/movement.wasm"].contains(&req.path.as_str()) => {
             let (fallback, kind) = match req.path.as_str() {
                 "/view3d.js" => (VIEW3D_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 "/moves.js" => (MOVES_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 "/panel.js" => (PANEL_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
+                "/start.js" => (START_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
+                "/menubar.js" => (MENUBAR_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 "/predict.js" => (PREDICT_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 _ => (MOVEMENT_FALLBACK, "application/wasm"),
             };
