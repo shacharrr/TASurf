@@ -6,15 +6,28 @@
 <title>TASurf</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect x='2' y='2' width='60' height='60' rx='14' fill='%231a2130'/><path d='M12 44 C 22 46, 26 30, 34 26' stroke='%23ff4848' stroke-width='6' fill='none' stroke-linecap='round'/><path d='M34 26 C 42 22, 45 34, 54 16' stroke='%23f2f2f2' stroke-width='6' fill='none' stroke-linecap='round'/><circle cx='34' cy='26' r='6' fill='%23ffd640' stroke='%23141820' stroke-width='2'/></svg>">
 <style>
+  /* Every colour of the page, its graphs and the 3D view, once: Blender's dark theme (its theme refresh for 3.0 for
+     the greys and the blue; the rest matched by eye). The script reads them with ink(). */
   :root {
-    --bg: #14161a; --panel: #1c1f25; --panel2: #22262d; --line: #2e333c; --text: #d8dde6;
-    --dim: #8a93a3; --accent: #5aa9ff; --warn: #ffb347; --bad: #ff6b6b; --good: #58d68d;
-    --chrome: #191c21; --edge: #0c0d10;
-    --field: #15171b;                    /* inside inputs */
-    --hdr: #1f2228; --hdr-hover: #242830; /* group headers */
-    --sel: #1b2a3d;                      /* a selected row */
-    --kf: #ffa14a;                       /* keyframes, the page you're on */
-    --thumb: #363c47; --thumb-hover: #4a5262; /* scrollbars */
+    --bg: #161616; --edge: #161616;      /* behind and between the panels */
+    --panel: #303030; --list: #282828; --card: #3d3d3d; --hover: #3a3a3a; /* a panel, a list in it, a box in it */
+    --bar: #181818;                      /* the top bar, menus, tooltips */
+    --btn: #545454; --btn-hover: #656565; --toggle: #282828; /* buttons; one of a group */
+    --field: #1d1d1d; --slider: #545454; /* where you type; a slider's empty part */
+    --line: #3d3d3d; --line2: #4d4d4d;   /* outlines; on a card or a menu */
+    --text: #e6e6e6; --bright: #ffffff; --dim: #a6a6a6; --faint: #7a7a7a;
+    --accent: #4772b3; --accent-hover: #5680c2; --link: #7ba6e6; --sel: #334d80; /* on, chosen; as text; a selected row */
+    --good: #6cc27c; --warn: #e8a33d; --bad: #f0716c; --rec: var(--rec);
+    --kf: #ffbe32;                       /* a selected key or stretch */
+    --thumb: #545454; --thumb-hover: #6a6a6a; /* scrollbars */
+    /* the graphs */
+    --viewport: #393939; --graph: #1d1d1d; --graph-alt: #232323; --grid: #2e2e2e; --zero: #444444;
+    --playhead: #4772b3;
+    --played: #e8e8e8; --newline: #ffb454; --before: #a6a6a6; --older: #969696; /* paths: played, what your edits make, yours before, older runs */
+    --camera: #8fe9ff; --look: #d9a06a; --hit: #ff5050;
+    --ramp: #ffb454; --air: #6f9fe0; --ground: #7fce93; --tele: #e05555;
+    --key-w: #5b8dd6; --key-s: #9d84d6; --key-a: #d9913a; --key-d: #d9687c; --key-jump: #5aa867; --key-duck: #c7ac45;
+    --overlay: rgba(29, 29, 29, .82); --shadow: rgba(0, 0, 0, .45);
     /* type: Windows 11's own UI font (Segoe UI on older Windows), five sizes and no others */
     --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
     --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -49,7 +62,7 @@
   @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; } }
 
   /* ---- controls: one height (24 px) everywhere, as in Resolve's panels */
-  button, select, input { font: inherit; font-size: var(--fs-sm); color: var(--text); background: var(--panel2);
+  button, select, input { font: inherit; font-size: var(--fs-sm); color: var(--text); background: var(--btn);
     border: 1px solid var(--line); border-radius: 4px; height: 24px; padding: 0 8px; }
   input:not([type=checkbox]):not([type=radio]) { background: var(--field); padding: 0 7px; }
   input[type=checkbox], input[type=radio] { width: 14px; height: 14px; margin: 0; padding: 0; accent-color: var(--accent); vertical-align: -2px; flex: none; }
@@ -59,15 +72,15 @@
   input:focus, select:focus { outline: none; border-color: var(--accent); }
   select { padding: 0 4px 0 7px; }
   button { cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-  button:hover { background-color: #2a2f37; border-color: #3b414c; }
+  button:hover { background-color: var(--btn-hover); }
   /* a dropdown: the page's own list opens under it (dropdowns in the script), a chevron instead of the system's arrow */
   select { appearance: none; -webkit-appearance: none; padding: 0 24px 0 8px; cursor: pointer; background-repeat: no-repeat;
     background-position: right 6px center; background-size: 14px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a93a3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); }
-  select:hover:not(:disabled) { border-color: #3b414c; }
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a6a6a6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); }
+  select:hover:not(:disabled) { background-color: var(--hover); }
   select.open { border-color: var(--accent); }
   /* the keyboard's place: a ring on what it would press (a click doesn't show one) */
-  :focus-visible { outline: 2px solid rgba(90,169,255,.6); outline-offset: 1px; }
+  :focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
   /* motion: quick and small, as in a desktop app */
   button, select, input, .navbtn, .igrp > header, .pick, .mv { transition: background-color .12s, border-color .12s, color .12s, box-shadow .12s; }
   dialog[open] { animation: dlgin .16s cubic-bezier(.2, .8, .2, 1); }
@@ -79,34 +92,34 @@
   @media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::backdrop { animation: none !important; transition: none !important; } }
   /* icons: one set (icon() in the script), a 24 grid, 1.8 strokes, round ends */
   .ic { width: 16px; height: 16px; flex: none; display: inline-block; vertical-align: -3px; }
-  .ic.rec { color: #ff5d5d; }
+  .ic.rec { color: var(--rec); }
   button.primary .ic.rec { color: #fff; }
   #transport .seg button .ic { width: 15px; height: 15px; }
   /* tooltips: the page's own (tooltips in the script) */
-  #tip { position: fixed; inset: auto; margin: 0; max-width: 320px; padding: 6px 9px; border: 1px solid #3b414c; border-radius: 6px;
-    background: #262a31; color: #c9d0db; font: var(--fs-sm)/1.4 var(--font); box-shadow: 0 8px 24px rgba(0,0,0,.45);
+  #tip { position: fixed; inset: auto; margin: 0; max-width: 320px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 4px;
+    background: var(--bar); color: var(--dim); font: var(--fs-sm)/1.4 var(--font); box-shadow: 0 8px 24px var(--shadow);
     white-space: pre-line; pointer-events: none; overflow: visible; animation: popin .1s ease-out; }
-  #tip b { display: block; margin-bottom: 1px; color: #f0f3f7; font-weight: 600; }
-  #tip kbd { display: inline-block; margin-left: 8px; padding: 0 5px; border: 1px solid #454c58; border-bottom-width: 2px; border-radius: 4px;
-    background: #1c1f25; color: #e2e7ef; font: 600 var(--fs-xs)/16px var(--font); white-space: nowrap; }
+  #tip b { display: block; margin-bottom: 1px; color: var(--bright); font-weight: 600; }
+  #tip kbd { display: inline-block; margin-left: 8px; padding: 0 5px; border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 4px;
+    background: var(--panel); color: var(--text); font: 600 var(--fs-xs)/16px var(--font); white-space: nowrap; }
   /* the dropdowns' list (dropdowns in the script) */
-  #ddmenu { position: fixed; inset: auto; margin: 0; min-width: 120px; max-height: 340px; overflow-y: auto; padding: 4px; border: 1px solid #3b414c;
-    border-radius: 7px; background: #23272e; color: var(--text); font: var(--fs-sm)/1.3 var(--font); box-shadow: 0 12px 32px rgba(0,0,0,.55);
+  #ddmenu { position: fixed; inset: auto; margin: 0; min-width: 120px; max-height: 340px; overflow-y: auto; padding: 4px; border: 1px solid var(--line);
+    border-radius: 5px; background: var(--bar); color: var(--text); font: var(--fs-sm)/1.3 var(--font); box-shadow: 0 12px 32px var(--shadow);
     animation: popin .12s ease-out; }
   #ddmenu .ddi { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 12px 0 6px; border-radius: 4px; white-space: nowrap; cursor: default; }
-  #ddmenu .ddi .ic { width: 14px; height: 14px; visibility: hidden; color: var(--accent); }
+  #ddmenu .ddi .ic { width: 14px; height: 14px; visibility: hidden; color: var(--link); }
   #ddmenu .ddi.sel .ic { visibility: visible; }
-  #ddmenu .ddi.hot { background: #2f6fae; color: #fff; }
+  #ddmenu .ddi.hot { background: var(--accent); color: #fff; }
   #ddmenu .ddi.hot .ic { color: #fff; }
-  #ddmenu .ddi.dis { color: #59606c; }
+  #ddmenu .ddi.dis { color: var(--faint); }
   #ddmenu .ddg { padding: 7px 8px 3px; color: var(--dim); font-size: var(--fs-xs); font-weight: 600; }
   button:disabled, select:disabled, input:disabled { opacity: .45; cursor: default; }
   button:disabled:hover { border-color: var(--line); }
-  button.primary { background: #1f4f80; border-color: #2f6fae; color: #fff; }
-  button.primary:hover { background: #245c96; border-color: var(--accent); }
-  button.go { background: #1d4d33; border-color: #2c7a4d; color: #fff; }
-  button.go:hover { background: #22593b; border-color: var(--good); }
-  button.on { background: #2f6fae; border-color: var(--accent); color: #fff; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  button.go { background: color-mix(in srgb, var(--good) 45%, var(--panel)); }
+  button.go:hover { background: color-mix(in srgb, var(--good) 60%, var(--panel)); }
+  button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.ghost { background: transparent; border-color: transparent; color: var(--dim); }
   button.ghost:hover { color: var(--text); border-color: var(--line); }
 
@@ -114,36 +127,36 @@
   .seg { display: inline-flex; height: 24px; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; flex: none; }
   .seg > * { height: 22px; border: 0; border-radius: 0; }
   .seg > * + * { border-left: 1px solid var(--line); }
-  .seg button { min-width: 28px; padding: 0 8px; background: var(--panel2); }
-  .seg button:hover { background: #2a2f37; }
-  .seg button.on { background: #2f6fae; color: #fff; }
-  .seg button.primary { background: #1f4f80; color: #fff; }
-  .seg button.primary:hover { background: #245c96; }
-  .seg button:disabled { background: var(--panel2); }
+  .seg button { min-width: 28px; padding: 0 8px; background: var(--toggle); }
+  .seg button:hover { background: var(--hover); }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .seg button.primary { background: var(--accent); color: #fff; }
+  .seg button.primary:hover { background: var(--accent-hover); }
+  .seg button:disabled { background: var(--toggle); }
   .seg input:not([type=checkbox]) { width: 54px; text-align: center; font-variant-numeric: tabular-nums; }
   .seg:focus-within { border-color: var(--accent); }
-  .seg .chk { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; background: var(--panel2); color: var(--dim); cursor: pointer; }
-  .seg .chk:hover { color: var(--text); background: #2a2f37; }
+  .seg .chk { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; background: var(--toggle); color: var(--dim); cursor: pointer; }
+  .seg .chk:hover { color: var(--text); background: var(--hover); }
   .seg.tabs { height: 30px; } .seg.tabs > * { height: 28px; } .seg.tabs button { padding: 0 14px; font-size: var(--fs-md); }
   .field { display: inline-flex; align-items: center; height: 24px; border: 1px solid var(--line); border-radius: 4px; background: var(--field); flex: none; }
   .field:focus-within { border-color: var(--accent); }
   .field input:not([type=checkbox]) { width: 82px; height: 22px; border: 0; padding: 0 2px 0 7px; background: transparent; font-variant-numeric: tabular-nums; }
   .field .u { padding: 0 7px 0 0; font-size: var(--fs-sm); }
   .u { color: var(--dim); font-size: var(--fs-xs); font-weight: 500; margin-left: 2px; }
-  .badge { display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 10px; border: 1px solid var(--line);
-    background: var(--panel2); color: #c3c9d4; font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; flex: none; }
+  .badge { display: inline-flex; align-items: center; height: 19px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line);
+    background: var(--card); color: var(--text); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; flex: none; }
   .badge:empty { display: none; }
-  .badge.good { color: var(--good); border-color: rgba(88,214,141,.35); background: rgba(88,214,141,.09); }
-  .badge.warn { color: var(--warn); border-color: rgba(255,179,71,.35); background: rgba(255,179,71,.09); }
-  .badge.bad { color: var(--bad); border-color: rgba(255,107,107,.35); background: rgba(255,107,107,.09); }
-  .badge.blue { color: #6fb1ff; border-color: rgba(111,177,255,.35); background: rgba(111,177,255,.09); }
+  .badge.good { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); background: color-mix(in srgb, var(--good) 12%, transparent); }
+  .badge.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .badge.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+  .badge.blue { color: var(--link); border-color: color-mix(in srgb, var(--link) 40%, transparent); background: color-mix(in srgb, var(--link) 12%, transparent); }
   .keycaps { display: flex; flex-wrap: wrap; gap: 6px; }
   .keycap { --k: var(--accent); min-width: 38px; height: 28px; padding: 0 9px; border-radius: 5px; border: 1px solid var(--line); border-bottom-width: 3px;
-    background: var(--panel2); color: var(--dim); font-weight: 650; }
-  .keycap:hover { color: var(--text); border-color: #3c4350; }
-  .keycap.on { color: #101216; background: var(--k); border-color: var(--k); box-shadow: inset 0 -2px 0 rgba(0,0,0,.25); }
-  .keycap.rel { color: var(--bad); border-color: rgba(255,107,107,.45); text-decoration: line-through; }
-  .kf { width: 24px; padding: 0; border-color: transparent; background: transparent; color: #5d6470; }
+    background: var(--toggle); color: var(--dim); font-weight: 650; }
+  .keycap:hover { color: var(--text); border-color: var(--line2); }
+  .keycap.on { color: var(--bg); background: var(--k); border-color: var(--k); box-shadow: inset 0 -2px 0 var(--shadow); }
+  .keycap.rel { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); text-decoration: line-through; }
+  .kf { width: 24px; padding: 0; border-color: transparent; background: transparent; color: var(--faint); }
   .kf .ic { width: 14px; height: 14px; }
   .kf:hover { border-color: var(--line); color: var(--text); }
   .kf.on { color: var(--kf); background: transparent; border-color: transparent; }
@@ -159,19 +172,19 @@
   .note { color: var(--dim); font-size: var(--fs-sm); line-height: 1.4; }
   .spd { font-size: var(--fs-xl); font-weight: 650; font-variant-numeric: tabular-nums; }
   .vec { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; font: var(--fs-sm) var(--mono); }
-  .vec span { display: flex; justify-content: space-between; gap: 4px; padding: 2px 5px; border-radius: 3px; background: #191b20; white-space: nowrap; overflow: hidden; }
+  .vec span { display: flex; justify-content: space-between; gap: 4px; padding: 2px 5px; border-radius: 3px; background: var(--field); white-space: nowrap; overflow: hidden; }
   .vec i { font-style: normal; color: var(--dim); }
   .pos { color: var(--good); } .neg { color: var(--bad); }
   .sep { width: 1px; height: 18px; background: var(--line); flex-shrink: 0; }
   .grow { margin-left: auto; }
-  code { background: var(--panel2); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-size: var(--fs-sm); }
+  code { background: var(--field); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-size: var(--fs-sm); }
   .kv { display: grid; grid-template-columns: 92px 1fr; gap: 2px 8px; font-variant-numeric: tabular-nums; }
   .kv .k { color: var(--dim); }
   /* groups that fold, with a summary in their header: the tick details' */
   .igrp { border-bottom: 1px solid var(--edge); }
   .igrp > header { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 8px; cursor: pointer;
-    user-select: none; background: var(--hdr); font-size: var(--fs-sm); font-weight: 600; }
-  .igrp > header:hover { background: var(--hdr-hover); }
+    user-select: none; background: var(--card); font-size: var(--fs-sm); font-weight: 600; }
+  .igrp > header:hover { background: var(--btn); }
   .chev { width: 14px; height: 14px; flex: none; color: var(--dim); transition: transform .14s ease; }
   .igrp.closed .chev { transform: rotate(-90deg); }
   .sum { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim);
@@ -181,12 +194,12 @@
   .igrp.closed > :not(header) { display: none; }
   .ibody { display: grid; gap: 5px; padding: 8px 10px 10px 12px; }
   /* popovers: the viewer's Show menu, the 3D view's trigger types */
-  .pop { position: absolute; z-index: 6; top: 34px; left: 8px; display: grid; gap: 1px; min-width: 200px; padding: 6px; background: var(--panel2);
-    border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 10px 28px rgba(0,0,0,.5); font-size: var(--fs-sm); }
+  .pop { position: absolute; z-index: 6; top: 34px; left: 8px; display: grid; gap: 1px; min-width: 200px; padding: 6px; background: var(--bar);
+    border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 10px 28px var(--shadow); font-size: var(--fs-sm); }
   .pop .grp { padding: 6px 6px 3px; color: var(--dim); font-size: var(--fs-xs); font-weight: 600; }
   .pop .grp:first-child { padding-top: 2px; }
   .pop label { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 6px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
-  .pop label:hover { background: #2a2f37; }
+  .pop label:hover { background: var(--panel); }
   /* the timeline's legend: what each thing drawn there is, the optional ones with a checkbox */
   .pop.legend { position: fixed; left: auto; width: 400px; overflow: auto; gap: 0; }
   .pop.legend .li { display: grid; grid-template-columns: 16px 28px 1fr; align-items: start; gap: 6px; height: auto; padding: 5px 6px;
@@ -203,12 +216,13 @@
      the borders between them drag (remembered), and each part scrolls inside itself, so nothing it shows can move
      the timeline. */
   #app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
-  #topbar { display: flex; gap: 8px; align-items: center; flex: 0 0 auto; height: 40px; white-space: nowrap; overflow: hidden;
-    padding: 0 10px 0 6px; background: var(--chrome); border-bottom: 1px solid var(--edge); }
+  #topbar { display: flex; gap: 8px; align-items: center; flex: 0 0 auto; height: 34px; white-space: nowrap; overflow: hidden;
+    padding: 0 6px; background: var(--bar); }
+  #topbar button:not(:hover):not(.on) { background-color: var(--panel); } #topbar #menubtn:not(:hover) { background: transparent; }
   #topbar > * { flex-shrink: 0; }
   #menubtn { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 9px 0 5px; background: transparent; border-color: transparent;
     font-size: var(--fs-md); font-weight: 650; letter-spacing: .2px; }
-  #menubtn:hover { background: var(--panel2); border-color: var(--line); }
+  #menubtn:hover { background: var(--panel); }
   #topbar .chk { color: var(--dim); font-size: var(--fs-sm); }
   #tltitle { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; flex-shrink: 1; overflow: hidden; }
   #tlname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
@@ -218,93 +232,105 @@
   #status { color: var(--dim); margin-left: auto; text-align: right; flex: 1 1 0; min-width: 80px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
   /* the game's state: a dot in its colour, a few words, and what you can do about it */
-  .gchip { display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 11px 0 10px; border-radius: 13px; border: 1px solid var(--line);
+  .gchip { display: inline-flex; align-items: center; gap: 8px; height: 24px; padding: 0 9px; border-radius: 4px; border: 1px solid var(--line);
     background: var(--panel); color: var(--text); font-size: var(--fs-sm); white-space: nowrap; min-width: 0; max-width: 360px; flex-shrink: 1; }
   .gchip:empty { display: none; }
   .gchip.withact { padding-right: 3px; }
   .gchip .gtx { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .gchip .gdot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--dim); }
-  .gchip.good .gdot { background: var(--good); box-shadow: 0 0 0 3px rgba(88,214,141,.16); }
-  .gchip.warn .gdot { background: var(--warn); box-shadow: 0 0 0 3px rgba(255,179,71,.16); }
-  .gchip.bad .gdot { background: var(--bad); box-shadow: 0 0 0 3px rgba(255,107,107,.16); }
-  .gchip.busy .gdot { background: var(--accent); box-shadow: 0 0 0 3px rgba(90,169,255,.18); animation: gpulse 1.4s ease-in-out infinite; }
+  .gchip.good .gdot { background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 20%, transparent); }
+  .gchip.warn .gdot { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 20%, transparent); }
+  .gchip.bad .gdot { background: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 20%, transparent); }
+  .gchip.busy .gdot { background: var(--link); box-shadow: 0 0 0 3px color-mix(in srgb, var(--link) 20%, transparent); animation: gpulse 1.4s ease-in-out infinite; }
   @keyframes gpulse { 50% { opacity: .45; } }
-  .gchip .gact { height: 20px; padding: 0 10px; border-radius: 10px; font-size: var(--fs-xs); font-weight: 600; flex: none; }
+  .gchip .gact { height: 18px; padding: 0 8px; border-radius: 3px; font-size: var(--fs-xs); font-weight: 600; flex: none; }
   /* what just happened: quiet text, a dot in the colour of how it went */
   #status::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; vertical-align: 1px; }
   #status:empty::before, #status:not(.good):not(.warn):not(.bad)::before { display: none; }
   #status.good::before { background: var(--good); } #status.warn::before { background: var(--warn); } #status.bad::before { background: var(--bad); }
   #status.bad { color: var(--text); }
-  #errors { display: none; flex: 0 0 auto; max-height: 66px; overflow: auto; padding: 6px 12px; background: #3a1d22; color: #ffb3b3;
-    border-bottom: 1px solid #5a2a31; white-space: pre-wrap; font-size: var(--fs-sm); }
-  #main { flex: 1 1 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+  #errors { display: none; flex: 0 0 auto; max-height: 66px; overflow: auto; padding: 6px 12px; background: color-mix(in srgb, var(--bad) 20%, var(--bg)); color: color-mix(in srgb, var(--bad) 50%, var(--bright));
+    border-bottom: 1px solid color-mix(in srgb, var(--bad) 35%, transparent); white-space: pre-wrap; font-size: var(--fs-sm); }
+  #main { flex: 1 1 0; min-height: 0; padding: 0 4px 4px; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+  #moves, #viewer, #tlbar, #lower { border-radius: 6px; overflow: hidden; }
+  #tlbar { border-radius: 6px 6px 0 0; } #lower { border-radius: 0 0 6px 6px; }
   #work { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--panel); }
-  .phead { display: flex; gap: 6px; align-items: center; flex: 0 0 32px; padding: 0 8px; background: var(--chrome);
-    border-bottom: 1px solid var(--edge); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; }
-  .phead .ptitle { font-size: var(--fs-xs); font-weight: 650; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); margin-right: 4px; }
-  .split { background: var(--edge); min-width: 0; min-height: 0; }
+  .phead { display: flex; gap: 6px; align-items: center; flex: 0 0 28px; padding: 0 10px; background: var(--panel); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; }
+  .phead .ptitle { font-weight: 600; margin-right: 4px; }
+  .split { border-radius: 2px; min-width: 0; min-height: 0; }
   .split.v { cursor: col-resize; }
   .split.h { cursor: row-resize; flex: 0 0 5px; }
-  .split:hover, .split.drag { background: #2f6fae; }
+  .split:hover, .split.drag { background: var(--accent); }
   /* the moves: a row each, the selected one opened as a card */
-  #moves { --ramp: #ffb454; --air: #5aa9ff; --ground: #7fe0a5; }
-  #movelist { flex: 1 1 0; min-height: 90px; overflow-y: auto; padding: 6px; }
-  .mv { display: grid; grid-template-columns: 10px 1fr auto auto; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 10px;
-    border: 1px solid transparent; border-radius: 6px; background: transparent; text-align: left; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
-  .mv:hover { background: var(--panel2); border-color: transparent; }
-  .mv .sq { width: 10px; height: 10px; border-radius: 3px; background: var(--k); }
-  .mv .len { color: var(--dim); font-size: var(--fs-sm); }
+  #moves { background: var(--list); }
+  #movelist { flex: 1 1 0; min-height: 90px; overflow-y: auto; }
+  .mv { display: grid; grid-template-columns: 10px 1fr auto auto; align-items: center; gap: 10px; width: 100%; height: 24px; padding: 0 10px;
+    border: 0; border-radius: 0; background: transparent; text-align: left; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+  .mv:hover, .mv:nth-child(even):hover { background: var(--hover); }
+  .mv:nth-child(even) { background: color-mix(in srgb, var(--bright) 3%, transparent); }
+  .mv .sq { width: 9px; height: 9px; border-radius: 2px; background: var(--k); }
+  .mv .len { color: var(--dim); font-size: var(--fs-xs); }
   .mv .sp { min-width: 92px; text-align: right; }
   .mv .sp i { font-style: normal; color: var(--dim); }
-  .mv.here { box-shadow: inset 2px 0 0 #e8eaed; border-radius: 0 6px 6px 0; }
+  .mv.here { box-shadow: inset 2px 0 0 var(--bright); }
   #movecard [hidden] { display: none; }
-  .mv.on { background: rgba(255,180,84,.12); border-color: rgba(255,180,84,.45); border-radius: 6px 6px 0 0; border-bottom-color: transparent; }
+  .mv.on, .mv.on:hover { background: var(--sel); color: var(--bright); }
+  .mv.on .len, .mv.on .sp i { color: color-mix(in srgb, var(--bright) 72%, var(--sel)); }
   .mv.ground { --k: var(--ground); } .mv.air { --k: var(--air); } .mv.ramp { --k: var(--ramp); }
-  #movecard { display: grid; gap: 8px; margin-bottom: 6px; padding: 10px; border: 1px solid rgba(255,180,84,.45); border-radius: 6px; background: rgba(255,180,84,.06); --plw: 52px; }
-  #movecard.joined { border-top: 0; border-radius: 0 0 6px 6px; margin-top: 0; }
-  #movecard input[type=range] { flex: 1 1 0; min-width: 0; height: 20px; padding: 0; border: 0; background: transparent; accent-color: var(--ramp); }
+  #movecard { display: grid; gap: 6px; margin-bottom: 4px; padding: 8px 8px 9px; border-radius: 4px; background: var(--card); --plw: 52px; }
+  #movecard.joined { border-radius: 0 0 4px 4px; }
+  /* Turn: a number slider. Drag along it, or click its number and type. */
+  #turnrow { position: relative; display: block; height: 24px; }
+  #turnrow .pc { height: 100%; }
+  #turnby { -webkit-appearance: none; appearance: none; width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; cursor: ew-resize; border-radius: 4px;
+    background: linear-gradient(var(--accent), var(--accent)) 0 0 / var(--fill, 50%) 100% no-repeat, var(--slider); }
+  #turnby:hover { background-color: var(--btn-hover); }
+  #turnby::-webkit-slider-thumb { -webkit-appearance: none; width: 2px; height: 24px; background: transparent; }
+  #turnrow .pl { position: absolute; z-index: 1; left: 9px; top: 4px; color: var(--bright); pointer-events: none; }
+  #turnrow .field { position: absolute; right: 1px; top: 1px; height: 22px; border: 0; background: transparent; }
+  #turnrow .field:focus-within { background: var(--field); }
+  #turnrow .field .u, #turnrow .field input { color: var(--bright); }
   #movecard .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #movecard .seg { flex: 1 1 auto; } #movecard .seg button { flex: 1; }
   #movecard .field input:not([type=checkbox]) { width: 46px; text-align: right; }
   #movecard .cmp { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
   #movecard .cmp span:first-child { color: var(--dim); }
   #cardhead { font-weight: 600; }
-  #addmove { margin: 0 8px 8px; height: 30px; flex: none; }
-  #detailshead { display: flex; align-items: center; gap: 6px; flex: 0 0 30px; padding: 0 8px; border-top: 1px solid var(--edge); background: var(--hdr); cursor: pointer;
+  #addmove { margin: 6px 6px; flex: none; }
+  #detailshead { display: flex; align-items: center; gap: 6px; flex: 0 0 24px; margin: 0 6px 6px; padding: 0 8px; border-radius: 4px; background: var(--card); cursor: pointer;
     font-size: var(--fs-sm); font-weight: 600; }
-  #detailshead:hover { background: var(--hdr-hover); }
+  #detailshead:hover { background: var(--btn); }
   #moves:not(.details) #inspector { display: none; }
   #moves:not(.details) #detailshead .chev { transform: rotate(-90deg); }
   /* the player's numbers at the cursor, over the viewer */
-  #hud { position: absolute; z-index: 2; left: 10px; top: 8px; display: grid; grid-template-columns: auto auto; gap: 0 12px; padding: 6px 10px; border-radius: 6px;
-    background: rgba(12,13,16,.72); font-variant-numeric: tabular-nums; pointer-events: none; }
-  #hud span { color: var(--dim); font-size: var(--fs-sm); }
+  #hud { position: absolute; z-index: 2; left: 10px; top: 8px; display: grid; grid-template-columns: auto auto; gap: 0 12px; padding: 2px 4px;
+    text-shadow: 0 1px 2px var(--bg), 0 0 3px var(--bg); font-variant-numeric: tabular-nums; pointer-events: none; }
+  #hud span { color: var(--text); font-size: var(--fs-sm); }
   #hud b { font-weight: 600; text-align: right; }
-  #hud .v { color: #7fe0a5; }
+  #hud .v { color: var(--bright); }
   /* viewer: the top-down path or the 3D view, with the transport under it */
   #viewer { position: relative; }
-  #pathwrap { position: relative; flex: 1 1 0; min-height: 0; background: #101114; }
+  #pathwrap { position: relative; flex: 1 1 0; min-height: 0; background: var(--viewport); }
   #path { width: 100%; height: 100%; display: block; cursor: grab; }
-  #pathlegend { position: absolute; z-index: 2; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 3px 8px; border-radius: 4px; background: rgba(12, 13, 16, .72);
+  #pathlegend { position: absolute; z-index: 2; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 3px 8px; border-radius: 4px; background: var(--overlay);
     color: var(--dim); font-size: var(--fs-xs); pointer-events: none; }
   #pathlegend:empty { display: none; }
   #pathlegend { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; }
-  .lgsep { width: 1px; height: 11px; margin: 0 8px; background: #3a404b; }
+  .lgsep { width: 1px; height: 11px; margin: 0 8px; background: var(--line2); }
   .lgspd { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; font-variant-numeric: tabular-nums; }
   .lgspd i { width: 34px; height: 5px; border-radius: 3px; background: linear-gradient(90deg, rgb(0,64,255), rgb(0,255,255), rgb(0,255,0), rgb(255,255,0), rgb(255,0,0)); }
-  .lghit { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; border: 1.5px solid rgba(255,80,80,.9); background: rgba(255,80,80,.25); }
+  .lghit { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; border: 1.5px solid var(--hit); background: color-mix(in srgb, var(--hit) 25%, transparent); }
   .lgln { display: inline-block; width: 18px; height: 0; margin-right: 6px; border-top: 2px solid; vertical-align: 3px; }
-  #transport { display: flex; gap: 6px; align-items: center; flex: 0 0 36px; padding: 0 8px; background: var(--chrome);
-    border-top: 1px solid var(--edge); white-space: nowrap; overflow: hidden; }
+  #transport { display: flex; gap: 6px; align-items: center; flex: 0 0 32px; padding: 0 8px; background: var(--panel); white-space: nowrap; overflow: hidden; }
   #transport .seg button { min-width: 32px; }
-  #transport .play { min-width: 40px !important; background: #1f4f80; color: #fff; }
-  #transport .play:hover { background: #245c96; }
+  #transport .play { min-width: 40px !important; background: var(--accent); color: #fff; }
+  #transport .play:hover { background: var(--accent-hover); }
   #tc { height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--field);
-    font: 600 var(--fs-md)/22px var(--mono); color: #eceef2; letter-spacing: .5px; }
+    font: 600 var(--fs-md)/22px var(--mono); color: var(--text); letter-spacing: .5px; }
   #tcinfo { flex: 1 1 0; min-width: 0; color: var(--dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
   /* the timeline's own bar */
-  #tlbar { display: flex; gap: 6px; align-items: center; flex: 0 0 36px; padding: 0 10px; background: var(--chrome);
-    border-bottom: 1px solid var(--edge); white-space: nowrap; overflow: hidden; }
+  #tlbar { display: flex; gap: 6px; align-items: center; flex: 0 0 32px; padding: 0 10px; background: var(--panel); white-space: nowrap; overflow: hidden; }
   #tlbar > * { flex-shrink: 0; }
   #lower { flex: 1 1 0; min-height: 0; }
   #tlwrap { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
@@ -314,7 +340,7 @@
   #tlover { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% - 24px); pointer-events: none; display: block; }
   #pathover { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; display: block; }
   #marktip { position: absolute; z-index: 7; pointer-events: none; max-width: 420px; padding: 3px 8px; border-radius: 4px;
-    background: rgba(12, 13, 16, .92); border: 1px solid var(--line); box-shadow: 0 4px 12px rgba(0,0,0,.4); color: var(--text);
+    background: var(--bar); border: 1px solid var(--line); box-shadow: 0 4px 12px var(--shadow); color: var(--text);
     font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* The tick details: groups that fold (a header with a summary of their values), and in them rows of
      label | value, all of one height, so nothing moves as the tick changes. */
@@ -327,57 +353,57 @@
     #inspector .vec span { justify-content: flex-end; padding: 2px 4px; }
   }
   /* dialogs: a header, rows of label | value, the buttons at the bottom */
-  dialog { padding: 0; min-width: 460px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
-    box-shadow: 0 20px 60px rgba(0,0,0,.5); }
-  dialog::backdrop { background: rgba(0,0,0,.5); }
+  dialog { padding: 0; min-width: 460px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+    box-shadow: 0 20px 60px var(--shadow); }
+  dialog::backdrop { background: var(--shadow); }
   #setdlg .dlgbody { display: flex; flex-direction: column; gap: 8px; width: 560px; max-width: 90vw; }
   #setdlg .chk { align-items: flex-start; line-height: 1.35; }
-  .setsec { color: var(--dim); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .06em; margin-top: 6px; }
-  .setsec .muted { text-transform: none; letter-spacing: 0; margin-left: 6px; }
+  .setsec { color: var(--dim); font-size: var(--fs-xs); margin-top: 6px; }
+  .setsec .muted { margin-left: 6px; }
   .setkeys { display: grid; grid-template-columns: 1fr auto 22px; gap: 3px 10px; align-items: center; max-height: 46vh; overflow-y: auto; padding-right: 4px; }
   .setkeys button.kb { min-width: 110px; font-family: var(--mono); }
   .setkeys button.kb.wait { color: var(--warn); }
   .setkeys button.kr { padding: 0 4px; }
-  .dlghead { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; background: var(--hdr); border-bottom: 1px solid var(--edge);
+  .dlghead { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; background: var(--card); border-bottom: 1px solid var(--edge);
     font-weight: 600; }
   .dlgbody { display: grid; gap: 7px; padding: 12px 14px 14px; --plw: 84px; }
-  .dlgfoot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--chrome); }
+  .dlgfoot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--panel); }
   .dlgfoot button { min-width: 76px; }
   #lookdlg { width: 540px; }
   /* ---- the Export page (the run to video with SVR); the Setup page's game & folders: forms of rows */
   #exportpage { position: fixed; inset: 0; z-index: 20; background: var(--bg); }
   .exportbox { position: relative; width: 100%; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--bg); }
-  .xhead { display: flex; align-items: baseline; gap: 12px; padding: 22px 64px 16px 40px; border-bottom: 1px solid var(--edge); background: var(--chrome); }
+  .xhead { display: flex; align-items: baseline; gap: 12px; padding: 22px 64px 16px 40px; border-bottom: 1px solid var(--edge); background: var(--panel); }
   .xhead h2 { margin: 0; font: 650 var(--fs-xl) var(--font-display); }
   .xbody { display: grid; grid-template-columns: minmax(330px, 400px) minmax(0, 1fr) 300px; min-height: 0; }
   .xsettings { overflow-y: auto; padding: 24px 40px 32px; display: grid; gap: 7px; align-content: start; --plw: 92px; }
   #x_form { max-width: 760px; }
   /* the preview: the video's frame as big as fits, the replay's view and the speed as SVR draws them */
   .xpreview { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; padding: 22px 26px 18px;
-    background: #0c0d10; border-left: 1px solid var(--edge); }
+    background: var(--bg); border-left: 1px solid var(--edge); }
   .pvstage { flex: 1 1 auto; min-height: 0; display: grid; place-items: center; }
-  .pvframe { position: relative; background: #000; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px #262b33, 0 16px 44px rgba(0,0,0,.55); }
+  .pvframe { position: relative; background: #000; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 16px 44px var(--shadow); }
   #pvcanvas { display: block; width: 100%; height: 100%; }
   #pvmsg { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; text-align: center; color: var(--dim); pointer-events: none; }
   #pvmsg:empty { display: none; }
   .pvbar { display: flex; align-items: center; gap: 12px; }
-  .pvbar #pvplay { width: 34px; height: 30px; padding: 0; border-radius: 6px; background: #1f4f80; border-color: #2f6fae; color: #fff; }
-  .pvbar #pvplay:hover { background: #245c96; }
+  .pvbar #pvplay { width: 34px; height: 30px; padding: 0; border-radius: 6px; background: var(--accent); border-color: var(--accent); color: #fff; }
+  .pvbar #pvplay:hover { background: var(--accent-hover); }
   #pvtick { flex: 1; -webkit-appearance: none; appearance: none; height: 20px; padding: 0; border: 0; background: transparent; cursor: pointer; }
   #pvtick::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
-    background: linear-gradient(var(--accent), var(--accent)) 0 0 / var(--fill, 0%) 100% no-repeat, #2a303a; }
+    background: linear-gradient(var(--accent), var(--accent)) 0 0 / var(--fill, 0%) 100% no-repeat, var(--slider); }
   #pvtick::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%;
-    background: #f2f5f9; border: 2px solid var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+    background: var(--text); border: 2px solid var(--accent); box-shadow: 0 1px 4px var(--shadow); }
   #pvtime { min-width: 74px; text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
   .pvnote { min-height: 16px; color: var(--dim); font-size: var(--fs-xs); }
-  .xside { overflow-y: auto; padding: 24px 24px; border-left: 1px solid var(--edge); background: var(--chrome); display: flex; flex-direction: column; gap: 10px; }
-  .rgrp { margin-top: 10px; color: var(--dim); font-size: var(--fs-xs); font-weight: 650; text-transform: uppercase; letter-spacing: .6px; }
+  .xside { overflow-y: auto; padding: 24px 24px; border-left: 1px solid var(--edge); background: var(--panel); display: flex; flex-direction: column; gap: 10px; }
+  .rgrp { margin-top: 10px; color: var(--dim); font-size: var(--fs-xs); font-weight: 650; }
   .rgrp:first-child { margin-top: 0; }
   .xsettings .pc, .session .pc { flex-wrap: wrap; gap: 6px; }
   .chk { display: inline-flex; align-items: center; gap: 5px; color: var(--text); cursor: pointer; }
   .xsettings input[type=color] { width: 34px; height: 24px; padding: 0 2px; background: var(--field); border: 1px solid var(--line); border-radius: 4px; }
   .note.bad { color: var(--bad); } .note.good { color: var(--good); } .note.warn { color: var(--warn); }
-  .xcard { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .xcard { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
   .xcard .kv { grid-template-columns: 64px minmax(0, 1fr); }
   .xcard .kv span { overflow-wrap: anywhere; }
   .xname { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 4px; }
@@ -387,14 +413,14 @@
   #x_namenote { margin-top: -4px; }
   #x_namenote.bad { color: var(--bad); }
   #rgo { height: 34px; font-size: var(--fs-md); font-weight: 600; }
-  .vid { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 6px; align-items: center; padding: 7px 0; border-bottom: 1px solid #262a31; }
+  .vid { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 6px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
   .vid .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vid .meta { grid-column: 1 / -1; color: var(--dim); font-size: var(--fs-sm); }
   .vid button { height: 22px; padding: 0 8px; font-size: var(--fs-sm); }
   .session { display: grid; gap: 8px; max-width: 780px; margin-top: 12px; --plw: 96px; }
   .session .pc > input[type=text] { flex: 1; min-width: 220px; }
   .session .found { color: var(--good); }
-  .checks { display: grid; gap: 3px; padding: 10px 12px; background: var(--chrome); border: 1px solid var(--line); border-radius: 8px; }
+  .checks { display: grid; gap: 3px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
   .check { display: grid; grid-template-columns: 18px 150px minmax(0, 1fr); gap: 6px; align-items: baseline; }
   .check i { font-style: normal; font-weight: 700; } .check i.ok { color: var(--good); } .check i.bad { color: var(--bad); }
   .check span:last-child { color: var(--dim); overflow-wrap: anywhere; }
@@ -403,16 +429,16 @@
   #su_progress { display: grid; gap: 2px; color: var(--dim); }
   #su_progress div:last-child { color: var(--text); }
   /* help: a drawer on the right with the page's own help (the ? in each page's corner, or F1) */
-  .helpbtn { width: 26px; height: 26px; padding: 0; border-radius: 50%; font-weight: 700; flex: none; }
+  .helpbtn { width: 24px; padding: 0; font-weight: 700; flex: none; }
   .xhead > [data-back] { align-self: center; }
   .menubox > .helpbtn, .exportbox > .helpbtn { position: absolute; top: 18px; right: 22px; z-index: 2; }
   #helpdrawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 94vw); z-index: 40; display: flex; flex-direction: column;
-    background: var(--panel); border-left: 1px solid var(--line); box-shadow: -24px 0 60px rgba(0,0,0,.5); }
-  #helpdrawer > header { display: flex; align-items: center; gap: 10px; height: 46px; flex: none; padding: 0 12px 0 20px; background: var(--chrome);
+    background: var(--panel); border-left: 1px solid var(--line); box-shadow: -24px 0 60px var(--shadow); }
+  #helpdrawer > header { display: flex; align-items: center; gap: 10px; height: 46px; flex: none; padding: 0 12px 0 20px; background: var(--panel);
     border-bottom: 1px solid var(--edge); font-weight: 650; font-size: var(--fs-lg); }
   #helpdrawer > header button { margin-left: auto; }
   #helpbody { overflow-y: auto; padding: 4px 20px 24px; }
-  #helpbody h3 { margin: 20px 0 8px; font-size: var(--fs-xs); font-weight: 650; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); }
+  #helpbody h3 { margin: 20px 0 8px; font-size: var(--fs-xs); font-weight: 650; color: var(--dim); }
   #helpbody .help .kv { grid-template-columns: 160px minmax(0, 1fr); }
   #helpbody p { max-width: 640px; }
   #lookcv { display: block; width: 100%; height: 132px; background: var(--field); border: 1px solid var(--line); border-radius: 4px; }
@@ -421,31 +447,31 @@
   /* ---- the main menu (open, create, help): at start, and from ☰ TASurf or M. It covers the editor. */
   #menu { position: fixed; inset: 0; z-index: 20; background: var(--bg); }
   .menubox { position: relative; width: 100%; height: 100%; display: grid; grid-template-columns: 236px minmax(0, 1fr); background: var(--bg); }
-  .menunav { display: flex; flex-direction: column; gap: 4px; padding: 22px 12px 16px; background: var(--chrome);
+  .menunav { display: flex; flex-direction: column; gap: 4px; padding: 22px 12px 16px; background: var(--panel);
     border-right: 1px solid var(--edge); min-height: 0; }
   .brand { display: flex; align-items: center; gap: 10px; font: 650 var(--fs-xl) var(--font-display); margin: 0 6px 18px; }
   .navbtn { display: flex; gap: 10px; align-items: center; justify-content: flex-start; height: 38px; text-align: left; padding: 0 12px; font-size: var(--fs-md);
-    background: transparent; border-color: transparent; color: #c3c9d4; }
-  .navbtn:hover { background: var(--panel2); border-color: transparent; color: var(--text); }
-  .navbtn.on { background: var(--sel); border-color: transparent; color: #fff; box-shadow: inset 3px 0 0 var(--accent); }
+    background: transparent; border-color: transparent; color: var(--text); }
+  .navbtn:hover { background: var(--hover); border-color: transparent; color: var(--text); }
+  .navbtn.on { background: var(--sel); border-color: transparent; color: #fff; }
   .navbtn .ico { width: 18px; height: 18px; color: var(--dim); }
-  .navbtn.on .ico { color: var(--accent); }
+  .navbtn.on .ico { color: #fff; }
   .navfoot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
   #menugame { justify-content: flex-start; }
   #menupage { min-height: 0; overflow-y: auto; padding: 30px 44px 44px; }
   #menupage > [data-page] { max-width: 1240px; margin: 0 auto; }
   #menupage h2 { margin: 0; font: 650 var(--fs-xl) var(--font-display); }
-  #menupage h3 { margin: 24px 0 8px; font-size: var(--fs-xs); font-weight: 650; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); }
+  #menupage h3 { margin: 24px 0 8px; font-size: var(--fs-xs); font-weight: 650; color: var(--dim); }
   #menupage p { max-width: 720px; }
   .pagehead { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
   .pagehead input { margin-left: auto; margin-right: 44px; width: 260px; height: 28px; }
   /* the start screen's timelines: a card each, with its newest run from above */
   .tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 14px; margin: 6px 0 10px; }
   .tcard { position: relative; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; height: auto;
-    padding: 0; text-align: left; white-space: normal; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; }
-  .tcard:hover { background: var(--panel2); border-color: #46505e; }
+    padding: 0; text-align: left; white-space: normal; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: hidden; }
+  .tcard:hover { background: var(--hover); border-color: var(--line2); }
   .tcard.cur { border-color: var(--accent); }
-  .tcard .thumb { display: block; width: 100%; aspect-ratio: 16 / 9; background: #101114; border-bottom: 1px solid var(--edge); }
+  .tcard .thumb { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--field); border-bottom: 1px solid var(--edge); }
   .tcard .tcb { display: grid; gap: 1px; padding: 9px 12px 11px; min-width: 0; }
   .tcard .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tcard .meta { color: var(--dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -456,7 +482,7 @@
   .mapgroup .muted { font-weight: 400; font-size: var(--fs-sm); }
   .pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; width: 100%; height: auto; text-align: left;
     padding: 8px 12px; margin: 4px 0; border-radius: 6px; font-size: var(--fs-md); }
-  .pick:hover { background: #262b33; }
+  .pick:hover { background: var(--hover); }
   .pick .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
   .pick .meta { grid-column: 1 / -1; color: var(--dim); font-size: var(--fs-sm); }
   .pick.sel { border-color: var(--accent); background: var(--sel); }
@@ -468,12 +494,12 @@
   .form .pc > input:not([type=checkbox]) { width: 260px; }
   .msg { min-height: 1.4em; margin-top: 8px; }
   .msg.bad { color: var(--bad); } .msg.good { color: var(--good); }
-  .empty { padding: 16px 18px; border: 1px dashed var(--line); border-radius: 8px; color: var(--dim); margin: 10px 0; }
+  .empty { padding: 16px 18px; border: 1px dashed var(--line); border-radius: 6px; color: var(--dim); margin: 10px 0; }
   .help ol { padding-left: 20px; max-width: 760px; }
   .help li { margin: 7px 0; }
   .help .kv { grid-template-columns: 200px minmax(0, 1fr); gap: 0 14px; max-width: 880px; }
-  .help .kv > span { padding: 6px 0; border-bottom: 1px solid #262a31; }
-  .help .kv .k { font-family: var(--mono); font-size: var(--fs-sm); color: #c9d3e3; }
+  .help .kv > span { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .help .kv .k { font-family: var(--mono); font-size: var(--fs-sm); color: var(--text); }
 </style>
 </head>
 <body class="booting">
@@ -569,40 +595,40 @@
   </div>
   <div id="tlpop" class="pop legend" hidden>
     <span class="grp">Yaw</span>
-    <div class="li"><i></i><i class="sw" style="color:#e8ecf2"></i><span><b>The yaw curve</b>, each keyframe a dot.
+    <div class="li"><i></i><i class="sw" style="color:var(--text)"></i><span><b>The yaw curve</b>, each keyframe a dot.
       A yellow band while you drag: the stretch the drag changes.</span></div>
-    <div class="li"><i></i><i class="sw band" style="height:4px;margin-top:7px;background:linear-gradient(90deg,#58d68d 0 40%,#ffb454 40% 70%,#ff6b6b 70%)"></i><span><b>What
+    <div class="li"><i></i><i class="sw band" style="height:4px;margin-top:7px;background:linear-gradient(90deg,var(--good) 0 40%,var(--warn) 40% 70%,var(--bad) 70%)"></i><span><b>What
       an air strafe gains</b>, under the curve: green at least half of what a tick can, amber less, red losing speed.</span></div>
-    <div class="li"><i></i><i class="sw band" style="background:rgba(88,214,141,.35)"></i><span><b>Auto-strafe</b>: the game aims the keys there. The strip on top
+    <div class="li"><i></i><i class="sw band" style="background:color-mix(in srgb, var(--good) 35%, transparent)"></i><span><b>Auto-strafe</b>: the game aims the keys there. The strip on top
       says which keys; the line in their colour is the yaw the game played. On a straight range the game picks A or D each
       tick: the strip and the A and D rows show the side it played (the bar held there goes faint), and the yaw it played is green.</span></div>
-    <div class="li"><i></i><i class="sw" style="color:#8fe9ff"></i><span><b>The camera</b> replays show on auto-strafe: the yaw played, smoothed
+    <div class="li"><i></i><i class="sw" style="color:var(--camera)"></i><span><b>The camera</b> replays show on auto-strafe: the yaw played, smoothed
       with the ticks either side (it looks along the velocity, which zigzags a little each tick for the most speed), easing in and
       out over 16 ticks. Worked out from the game's preview of these inputs and baked with the run; only the view, the run is the same.
       Settings (Camera) can smooth the whole run instead, or turn it off for a robotic look.</span></div>
-    <div class="li"><i></i><i class="sw" style="color:#ffb86b"></i><span><b>Look</b> (only with a replay pitch): the pitch replays show, down is down;
+    <div class="li"><i></i><i class="sw" style="color:var(--look)"></i><span><b>Look</b> (only with a replay pitch): the pitch replays show, down is down;
       dashed grey, the run's own pitch.</span></div>
     <span class="grp">Keys</span>
-    <div class="li"><i></i><i class="sw band" style="background:#ffb347"></i><span><b>A bar</b> holds the key on those ticks; a paler one holds it at its own
+    <div class="li"><i></i><i class="sw band" style="background:var(--key-a)"></i><span><b>A bar</b> holds the key on those ticks; a paler one holds it at its own
       speed. Where one movement key hands over to another, dragging the edge moves both (Alt: just one).</span></div>
-    <div class="li"><i></i><i class="sw" style="color:rgba(232,236,242,.75)"></i><span><b>A line under A and D</b>: ticks where you set A or D
+    <div class="li"><i></i><i class="sw" style="color:var(--text)"></i><span><b>A line under A and D</b>: ticks where you set A or D
       by hand (a bright line over them: ticks your last yaw edit changed). Moving the yaw doesn't change them there (A and D follow the yaw, Settings); <b>Shift+A</b> lets them follow
       again on the selected ticks.</span></div>
-    <label class="li"><input type="checkbox" data-vis="tlOther"><i class="sw band" style="background:#8a93a3"></i><span><b>Buttons that don't move
+    <label class="li"><input type="checkbox" data-vis="tlOther"><i class="sw band" style="background:var(--dim)"></i><span><b>Buttons that don't move
       you</b>: +left and +right (the yaw does the turning) and unnamed bits such as the scoreboard, as recordings hold them.</span></label>
     <span class="grp">Speed (horizontal, u/s)</span>
-    <div class="li"><i></i><i class="sw" style="color:#cfe3ff"></i><span><b>The last run</b>. With a preview of your edits: that in bright white
+    <div class="li"><i></i><i class="sw" style="color:var(--played)"></i><span><b>The last run</b>. With a preview of your edits: that in bright white
       (dotted once your edits are newer), the run fainter.</span></div>
-    <label class="li"><input type="checkbox" data-vis="ghost"><i class="sw" style="color:#969696"></i><span><b>The run before</b> (the viewer's too).</span></label>
-    <label class="li"><input type="checkbox" data-vis="est"><i class="sw" style="color:#ffb347;border-top-style:dashed"></i><span><b>The prediction</b>
+    <label class="li"><input type="checkbox" data-vis="ghost"><i class="sw" style="color:var(--older)"></i><span><b>The run before</b> (the viewer's too).</span></label>
+    <label class="li"><input type="checkbox" data-vis="est"><i class="sw" style="color:var(--newline);border-top-style:dashed"></i><span><b>The prediction</b>
       of your edits (the viewer's too).</span></label>
-    <label class="li"><input type="checkbox" data-vis="hits"><i class="sw band" style="background:#ff5050;width:5px;margin-left:10px"></i><span><b>Speed
+    <label class="li"><input type="checkbox" data-vis="hits"><i class="sw band" style="background:var(--hit);width:5px;margin-left:10px"></i><span><b>Speed
       lost hitting things</b>, hanging from the top, longer for more (the viewer's too).</span></label>
-    <label class="li"><input type="checkbox" data-vis="tlStrip"><i class="sw band" style="height:4px;margin-top:7px;background:linear-gradient(90deg,#4f9a45 0 33%,#3a6fc0 33% 66%,#e05555 66%)"></i><span><b>The
+    <label class="li"><input type="checkbox" data-vis="tlStrip"><i class="sw band" style="height:4px;margin-top:7px;background:linear-gradient(90deg,var(--key-jump) 0 33%,var(--key-w) 33% 66%,var(--tele) 66%)"></i><span><b>The
       strip along the bottom</b>, from the last run: green on the ground, blue touching a ramp, red a teleport or a map event.</span></label>
     <span class="grp">Across the rows</span>
-    <div class="li"><i></i><i class="sw" style="color:#ffffff"></i><span><b>The cursor</b>: drag the ruler on top to move it. An amber band: the selected ticks, or move.</span></div>
-    <label class="li"><input type="checkbox" data-vis="tlEdit"><i class="sw" style="color:#ffb347;border-top-style:dashed"></i><span><b>The first tick
+    <div class="li"><i></i><i class="sw" style="color:var(--playhead)"></i><span><b>The cursor</b>: drag the ruler on top to move it. A yellow band: the selected ticks, or move.</span></div>
+    <label class="li"><input type="checkbox" data-vis="tlEdit"><i class="sw" style="color:var(--newline);border-top-style:dashed"></i><span><b>The first tick
       your edits change</b> since the last run (a dashed line down the rows).</span></label>
   </div>
   <section class="panel" id="lower">
@@ -956,6 +982,20 @@
 </dialog>
 
 <script>
+const $ = id => document.getElementById(id);
+
+/** A colour of the page's palette (:root in the style above), as a canvas takes it: ink("good"), ink("good", .5). */
+const INKS = {};
+function ink(name, alpha = 1) {
+  const key = name + alpha;
+  if (INKS[key]) return INKS[key];
+  const hex = getComputedStyle(document.documentElement).getPropertyValue("--" + name).trim();
+  return INKS[key] = alpha === 1 ? hex : `rgba(${rgb(hex).join(",")},${alpha})`;
+}
+/** "#ff8000" as [255, 128, 0]. */
+function rgb(hex) { return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); }
+/** Draws a slider's bar up to its value. */
+function fillSlider(el) { el.style.setProperty("--fill", `${(el.value - el.min) / (el.max - el.min || 1) * 100}%`); }
 // ---------------------------------------------------------------- icons
 // One set, a 24 grid, 1.8 strokes, round ends; filled where a shape reads better (play,
 // record, a keyframe). icon(name) is the SVG; <i data-ic="name"> in the page becomes it.
@@ -1284,9 +1324,8 @@ const BASE_KEYS = ["forward", "moveleft", "back", "moveright", "jump", "duck"];
 const LABEL = { forward: "W", back: "S", moveleft: "A", moveright: "D", jump: "jump", duck: "duck",
   walk: "walk", use: "use", attack: "attack", attack2: "attack2", reload: "reload",
   turnleft: "+left", turnright: "+right" };
-const KEYCOLOR = { forward: "#5aa9ff", back: "#a98bff", moveleft: "#ffb347", moveright: "#ff7b8f",
-  jump: "#58d68d", duck: "#f7dc6f" };
-const $ = id => document.getElementById(id);
+const KEYCOLOR = { forward: ink("key-w"), back: ink("key-s"), moveleft: ink("key-a"), moveright: ink("key-d"),
+  jump: ink("key-jump"), duck: ink("key-duck") };
 
 // ---------------------------------------------------------------- api
 async function api(path, body) {
@@ -1797,8 +1836,8 @@ function straightLabel(t) {
   return parts.join("+");
 }
 function moveColor(label) {
-  if (!label) return "#6b7280";
-  if (label.includes("A/D")) return "#58d68d";
+  if (!label) return ink("faint");
+  if (label.includes("A/D")) return ink("good");
   if (label.includes("A")) return KEYCOLOR.moveleft;
   if (label.includes("D")) return KEYCOLOR.moveright;
   return label === "W" ? KEYCOLOR.forward : KEYCOLOR.back;
@@ -1887,7 +1926,7 @@ function drawTimeline() {
   const tstep = niceStep(S.view.span, pw, 70);
 
   // vertical grid
-  ctx.strokeStyle = "#232730"; ctx.lineWidth = 1;
+  ctx.strokeStyle = ink("grid"); ctx.lineWidth = 1;
   for (let t = Math.ceil(t0 / tstep) * tstep; t <= t1; t += tstep) { const x = Math.round(tx(t)) + .5; ctx.beginPath(); ctx.moveTo(x, TL.ruler); ctx.lineTo(x, h); ctx.stroke(); }
   // first edited tick
   const fd = S.analysis && S.analysis.first_diff;
@@ -1906,27 +1945,27 @@ function drawTimeline() {
   if (S.range) {
     const x0 = Math.max(L, tx(S.range[0])), x1 = Math.min(R, tx(S.range[1] + 1));
     if (x1 > x0) {
-      ctx.fillStyle = "rgba(255,180,84,.12)"; ctx.fillRect(x0, 0, x1 - x0, h);
-      ctx.strokeStyle = "rgba(255,180,84,.6)"; ctx.strokeRect(Math.round(x0) + .5, .5, Math.max(1, Math.round(x1 - x0) - 1), h - 1);
+      ctx.fillStyle = ink("kf", .1); ctx.fillRect(x0, 0, x1 - x0, h);
+      ctx.strokeStyle = ink("kf", .75); ctx.strokeRect(Math.round(x0) + .5, .5, Math.max(1, Math.round(x1 - x0) - 1), h - 1);
     }
   }
   // edit marker and cursor
   if (VIS.tlEdit && fd !== null && fd !== undefined) {
     const x = tx(fd);
-    ctx.strokeStyle = "rgba(255,179,71,.55)"; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x, TL.ruler); ctx.lineTo(x, h); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = ink("newline", .55); ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x, TL.ruler); ctx.lineTo(x, h); ctx.stroke(); ctx.setLineDash([]);
   }
   TL.drawn = { start: S.view.start, span: S.view.span, w, h };
   // left labels background
-  ctx.fillStyle = "#14161a"; ctx.fillRect(0, 0, L - 2, h);
-  ctx.fillStyle = "#8a93a3"; ctx.font = `11px ${UI_FONT}`; ctx.textBaseline = "middle";
+  ctx.fillStyle = ink("panel"); ctx.fillRect(0, 0, L - 2, h);
+  ctx.fillStyle = ink("dim"); ctx.font = `11px ${UI_FONT}`; ctx.textBaseline = "middle";
   for (const row of TL.rows) {
     if (row.type === "yaw") { ctx.fillText("yaw", 6, row.y + 10); drawYawLabels(ctx, row); }
     else if (row.type === "look") {  // the pitch replays show; down is down
-      ctx.fillText("look", 6, row.y + 10); ctx.fillStyle = "#5d6574"; ctx.fillText("▼ down", 6, row.y + row.h - 9); ctx.fillStyle = "#8a93a3";
+      ctx.fillText("look", 6, row.y + 10); ctx.fillStyle = ink("faint"); ctx.fillText("▼ down", 6, row.y + row.h - 9); ctx.fillStyle = ink("dim");
     }
-    else if (row.type === "key") { ctx.fillStyle = KEYCOLOR[row.key] || "#aab"; ctx.fillText(LABEL[row.key] || row.key, 6, row.y + row.h / 2); ctx.fillStyle = "#8a93a3"; }
+    else if (row.type === "key") { ctx.fillStyle = KEYCOLOR[row.key] || ink("dim"); ctx.fillText(LABEL[row.key] || row.key, 6, row.y + row.h / 2); ctx.fillStyle = ink("dim"); }
     else if (row.type === "speed") { ctx.fillText("speed", 6, row.y + 10); drawSpeedLabels(ctx, row); }
-    else if (row.type === "axis") { ctx.fillStyle = "#1d2026"; ctx.fillRect(0, row.y, L - 2, row.h - 1); ctx.fillStyle = "#8a93a3"; ctx.fillText("tick", 6, row.y + row.h / 2); }
+    else if (row.type === "axis") { ctx.fillStyle = ink("panel"); ctx.fillRect(0, row.y, L - 2, row.h - 1); ctx.fillStyle = ink("dim"); ctx.fillText("tick", 6, row.y + row.h / 2); }
   }
   drawPlayhead();
 }
@@ -1938,11 +1977,11 @@ function drawPlayhead() {
   const ft = playTime();  // while playing: between ticks, so it glides instead of stepping
   const cx = Math.round(tx(ft === null ? S.tick : ft)) + .5;
   if (cx < TL.left - 1 || cx > w - TL.right + 1) return;
-  ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx, TL.ruler - 4); ctx.lineTo(cx, h); ctx.stroke();
+  ctx.strokeStyle = ink("playhead"); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx, TL.ruler - 4); ctx.lineTo(cx, h); ctx.stroke();
   ctx.font = `600 11px ${UI_FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   const text = String(S.tick), half = ctx.measureText(text).width / 2 + 6;
-  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.roundRect(cx - half, 2, 2 * half, TL.ruler - 5, 4); ctx.fill();
-  ctx.fillStyle = "#101216"; ctx.fillText(text, cx, TL.ruler / 2 + .5); ctx.textAlign = "left";
+  ctx.fillStyle = ink("playhead"); ctx.beginPath(); ctx.roundRect(cx - half, 2, 2 * half, TL.ruler - 5, 4); ctx.fill();
+  ctx.fillStyle = ink("bright"); ctx.fillText(text, cx, TL.ruler / 2 + .5); ctx.textAlign = "left";
 }
 function drawYawLabels(ctx, row) {
   const sc = yawScale(row), step = niceValueStep(sc.hi - sc.lo, row.h, 28);
@@ -1967,9 +2006,9 @@ function fitChoice(ctx, texts, width) { return texts.find(t => ctx.measureText(t
 function fitText(ctx, texts, x, y, width) { const t = fitChoice(ctx, texts, width); if (t) ctx.fillText(t, x, y); }
 function drawYawRow(ctx, row, L, R, t0, t1, pxPerTick) {
   const sc = yawScale(row);
-  ctx.fillStyle = "#181b20"; ctx.fillRect(L, row.y, R - L, row.h);
+  ctx.fillStyle = ink("graph"); ctx.fillRect(L, row.y, R - L, row.h);
   const step = niceValueStep(sc.hi - sc.lo, row.h, 28);
-  ctx.strokeStyle = "#252a33";
+  ctx.strokeStyle = ink("grid");
   for (let v = Math.ceil(sc.lo / step) * step; v <= sc.hi; v += step) { const y = Math.round(yawY(row, sc, v)) + .5; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke(); }
   // auto-strafe ranges: the game aims there; draw what it played (playedAt: a path of these inputs, or the prediction)
   const drawPlayed = (from, to, color) => {
@@ -1986,8 +2025,8 @@ function drawYawRow(ctx, row, L, R, t0, t1, pxPerTick) {
   for (const r of S.norm.strafe || []) {
     const x0 = tx(r.from), x1 = tx(r.to);
     if (x1 < L || x0 > R) continue;
-    ctx.fillStyle = "rgba(88,214,141,.10)"; ctx.fillRect(x0, row.y, x1 - x0, row.h);
-    ctx.fillStyle = "rgba(88,214,141,.9)";
+    ctx.fillStyle = ink("good", .1); ctx.fillRect(x0, row.y, x1 - x0, row.h);
+    ctx.fillStyle = ink("good", .9);
     const isStraight = r.heading !== undefined && r.heading !== null, off = r.offset ? ` ${r.offset > 0 ? "+" : ""}${r.offset}°` : "";
     const how = r.swing ? ` swing ±${+r.swing}°` : " perfect";
     fitText(ctx, isStraight ? [`auto-strafe straight ${(+r.heading).toFixed(1)}°${how}${off}`, `straight ${(+r.heading).toFixed(1)}°${how}`,
@@ -2009,18 +2048,18 @@ function drawYawRow(ctx, row, L, R, t0, t1, pxPerTick) {
       ctx.fillRect(sx0, row.y + 1, Math.max(1, sx1 - sx0), 15); ctx.globalAlpha = 1;
       if (label !== null && sx1 - sx0 > 26 && sx0 >= chipEnd) {
         ctx.save(); ctx.beginPath(); ctx.rect(sx0, row.y, sx1 - sx0, 16); ctx.clip();
-        ctx.fillStyle = label ? "#ffffff" : "#c3c8d1"; ctx.fillText(moveText(label), sx0 + 4, row.y + 9);
+        ctx.fillStyle = label ? ink("bright") : ink("dim"); ctx.fillText(moveText(label), sx0 + 4, row.y + 9);
         ctx.restore();
       }
-      if (!straight) drawPlayed(t, Math.min(u, z - 1), label ? moveColor(label) : "#58d68d");  // in the same colour
+      if (!straight) drawPlayed(t, Math.min(u, z - 1), label ? moveColor(label) : ink("good"));  // in the same colour
       t = u;
     }
     if (straight) {
-      drawPlayed(a, z - 1, "#58d68d");
+      drawPlayed(a, z - 1, ink("good"));
       if (chip) {
         ctx.save(); ctx.beginPath(); ctx.rect(cx, row.y, Math.max(0, Math.min(R, x1) - cx), 16); ctx.clip();
-        ctx.fillStyle = "rgba(24,27,32,.85)"; ctx.fillRect(cx, row.y + 1, chipEnd - cx, 15);
-        ctx.fillStyle = "#e8ecf2"; ctx.fillText(chip, cx + 4, row.y + 9);
+        ctx.fillStyle = ink("graph", .85); ctx.fillRect(cx, row.y + 1, chipEnd - cx, 15);
+        ctx.fillStyle = ink("text"); ctx.fillText(chip, cx + 4, row.y + 9);
         ctx.restore();
       }
     }
@@ -2030,7 +2069,7 @@ function drawYawRow(ctx, row, L, R, t0, t1, pxPerTick) {
     const a = Math.max(a0, Math.floor(t0)), b = Math.min(b0, Math.ceil(t1));
     if (b < a) continue;
     const w = cameraWindow(a, b); if (!w) continue;
-    ctx.strokeStyle = "#8fe9ff"; ctx.lineWidth = 1.5; ctx.beginPath();
+    ctx.strokeStyle = ink("camera"); ctx.lineWidth = 1.5; ctx.beginPath();
     for (let t = a; t <= b; t++) {
       const y0 = yawAt(t), v = y0 + (((w.yaws[t - w.from] - y0) % 360 + 540) % 360 - 180);
       if (t === a) ctx.moveTo(tx(t), yawY(row, sc, v)); else ctx.lineTo(tx(t), yawY(row, sc, v));
@@ -2039,13 +2078,13 @@ function drawYawRow(ctx, row, L, R, t0, t1, pxPerTick) {
   }
   if (BEND.window) {  // a bend under way: the stretch it changes
     const x0 = tx(BEND.window[0]), x1 = tx(BEND.window[1]);
-    ctx.fillStyle = "rgba(255,209,102,.08)"; ctx.fillRect(x0, row.y, x1 - x0, row.h);
-    ctx.strokeStyle = "rgba(255,209,102,.5)"; ctx.setLineDash([3, 3]);
+    ctx.fillStyle = ink("kf", .08); ctx.fillRect(x0, row.y, x1 - x0, row.h);
+    ctx.strokeStyle = ink("kf", .5); ctx.setLineDash([3, 3]);
     for (const x of [x0, x1]) { ctx.beginPath(); ctx.moveTo(Math.round(x) + .5, row.y); ctx.lineTo(Math.round(x) + .5, row.y + row.h); ctx.stroke(); }
     ctx.setLineDash([]);
   }
   // yaw curve
-  ctx.strokeStyle = "#e8ecf2"; ctx.lineWidth = 1.5; ctx.beginPath();
+  ctx.strokeStyle = ink("text"); ctx.lineWidth = 1.5; ctx.beginPath();
   const stride = Math.max(1, Math.floor(1 / pxPerTick));
   for (let t = t0; t <= t1; t += stride) { const x = tx(t), y = yawY(row, sc, yawAt(t)); if (t === t0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
   ctx.stroke(); ctx.lineWidth = 1;
@@ -2063,11 +2102,11 @@ function drawYawRow(ctx, row, L, R, t0, t1, pxPerTick) {
       const gap = Math.min(i > 0 ? x - tx(keys[i - 1][0]) : Infinity, i < keys.length - 1 ? tx(keys[i + 1][0]) - x : Infinity);
       if (!selected && gap < 10 && x - lastX < 14) return;
       lastX = x;
-      ctx.fillStyle = selected ? "#ffd166" : YAW_KEY;
+      ctx.fillStyle = selected ? ink("kf") : YAW_KEY;
       ctx.beginPath(); ctx.arc(x, y, selected ? 4.5 : gap < 10 ? 2 : 3, 0, Math.PI * 2); ctx.fill();
     });
   } else {
-    ctx.fillStyle = "#8a93a3"; ctx.fillText(`${visible} keyframes: zoom in to edit them`, L + 8, row.y + row.h - 10);
+    ctx.fillStyle = ink("dim"); ctx.fillText(`${visible} keyframes: zoom in to edit them`, L + 8, row.y + row.h - 10);
   }
 }
 // What strafing gains, tick by tick, as a strip under the yaw: in open air with a key held, the speed² a tick adds is at
@@ -2083,7 +2122,7 @@ function drawGain(ctx, row, L, R, t0, t1) {
   const w = Math.max(1, Math.ceil(tx(1) - tx(0)));
   for (const [x, [gain, n]] of sum) {
     const g = gain / n;
-    ctx.fillStyle = g < -0.02 ? "#ff6b6b" : g < 0.5 ? "#ffb454" : "#58d68d";
+    ctx.fillStyle = g < -0.02 ? ink("bad") : g < 0.5 ? ink("warn") : ink("good");
     ctx.fillRect(x, row.y + row.h - 4, w, 3);
   }
 }
@@ -2098,32 +2137,32 @@ function lookScale(t0, t1) {
   return { lo: lo - pad, hi: hi + pad };
 }
 function drawLookRow(ctx, row, L, R, t0, t1, pxPerTick) {
-  ctx.fillStyle = "#181b20"; ctx.fillRect(L, row.y, R - L, row.h);
+  ctx.fillStyle = ink("graph"); ctx.fillRect(L, row.y, R - L, row.h);
   const sc = lookScale(t0, t1), y = v => row.y + (v - sc.lo) / (sc.hi - sc.lo) * row.h;
-  if (sc.lo < 0 && sc.hi > 0) { ctx.strokeStyle = "#2b303a"; ctx.beginPath(); ctx.moveTo(L, Math.round(y(0)) + .5); ctx.lineTo(R, Math.round(y(0)) + .5); ctx.stroke(); }
+  if (sc.lo < 0 && sc.hi > 0) { ctx.strokeStyle = ink("zero"); ctx.beginPath(); ctx.moveTo(L, Math.round(y(0)) + .5); ctx.lineTo(R, Math.round(y(0)) + .5); ctx.stroke(); }
   const stride = Math.max(1, Math.floor(1 / pxPerTick));
   const curve = (f, color, dash, width) => {
     ctx.strokeStyle = color; ctx.setLineDash(dash); ctx.lineWidth = width; ctx.beginPath();
     for (let t = t0; t <= t1; t += stride) { if (t === t0) ctx.moveTo(tx(t), y(f(t))); else ctx.lineTo(tx(t), y(f(t))); }
     ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
   };
-  curve(pitchAt, "rgba(160,168,182,.45)", [3, 3], 1);
-  curve(viewPitchAt, "#ffb86b", [], 1.5);
+  curve(pitchAt, ink("dim", .45), [3, 3], 1);
+  curve(viewPitchAt, ink("look"), [], 1.5);
   // generated looks have a keyframe every few ticks: dots only where they're far enough apart to tell
   const keys = S.norm.view_pitch || [], visible = keys.filter(k => k[0] >= t0 && k[0] <= t1).length;
   if (visible && (R - L) / visible >= 24) {
-    ctx.fillStyle = "#ffb86b";
+    ctx.fillStyle = ink("look");
     for (const k of keys) if (k[0] >= t0 && k[0] <= t1) { ctx.beginPath(); ctx.arc(tx(k[0]), y(k[1]), 2.2, 0, Math.PI * 2); ctx.fill(); }
   }
 }
 function drawKeyRow(ctx, row, L, R) {
-  const bg = (keyRows().indexOf(row.key) % 2) ? "#171a1f" : "#1a1d23";
+  const bg = (keyRows().indexOf(row.key) % 2) ? ink("graph-alt") : ink("graph");
   ctx.fillStyle = bg; ctx.fillRect(L, row.y, R - L, row.h);
-  const color = KEYCOLOR[row.key] || "#aab";
+  const color = KEYCOLOR[row.key] || ink("dim");
   const d = TL.drag;
   if (d && d.type === "create" && d.key === row.key && d.t1 !== d.t0) {
     const a = Math.min(d.t0, d.t1), b = Math.max(d.t0, d.t1) + 1;
-    ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.fillRect(tx(a), row.y + 3, tx(b) - tx(a), row.h - 6);
+    ctx.fillStyle = ink("bright", .25); ctx.fillRect(tx(a), row.y + 3, tx(b) - tx(a), row.h - 6);
   }
   let sel = null;
   for (const r of S.norm.keys) {
@@ -2136,7 +2175,7 @@ function drawKeyRow(ctx, row, L, R) {
   }
   // A and D set by hand: a line under the row, where following the yaw leaves them
   if (row.key === "moveleft" || row.key === "moveright") {
-    ctx.fillStyle = "rgba(232,236,242,.75)";
+    ctx.fillStyle = ink("text", .75);
     for (const h of S.norm.ad_by_hand || []) {
       const x0 = tx(h.from), x1 = tx(h.to);
       if (x1 < L || x0 > R) continue;
@@ -2144,7 +2183,7 @@ function drawKeyRow(ctx, row, L, R) {
     }
   }
   if (row.key === "moveleft" || row.key === "moveright")  // changed by the last yaw edit: a bright line over them
-    for (const m of S.adMoved) if (tx(m.to) > L && tx(m.from) < R) { ctx.fillStyle = "#fff"; ctx.fillRect(tx(m.from), row.y, Math.max(2, tx(m.to) - tx(m.from)), 2); }
+    for (const m of S.adMoved) if (tx(m.to) > L && tx(m.from) < R) { ctx.fillStyle = ink("bright"); ctx.fillRect(tx(m.from), row.y, Math.max(2, tx(m.to) - tx(m.from)), 2); }
   // Keys the game presses itself: A and D on a straight auto-strafe range (it picks the side each tick), and jump with
   // auto bhop (it lets a held jump go in the air). There the bar held goes faint and the ticks the game pressed the key
   // (playedAt: a path of these inputs, or the prediction of your edits) show bright.
@@ -2170,7 +2209,7 @@ function drawKeyRow(ctx, row, L, R) {
       t = u;
     }
   }
-  if (sel) { ctx.strokeStyle = "#ffd166"; ctx.strokeRect(sel[0] + .5, row.y + 2.5, Math.max(1, sel[1] - sel[0]) - 1, row.h - 5); }
+  if (sel) { ctx.strokeStyle = ink("kf"); ctx.strokeRect(sel[0] + .5, row.y + 2.5, Math.max(1, sel[1] - sel[0]) - 1, row.h - 5); }
 }
 function speedMax(t0, t1) {
   let hi = 1;
@@ -2187,11 +2226,11 @@ function drawSpeedLabels(ctx, row) {
   ctx.textAlign = "left";
 }
 function drawSpeedRow(ctx, row, L, R, t0, t1) {
-  ctx.fillStyle = "#181b20"; ctx.fillRect(L, row.y, R - L, row.h);
+  ctx.fillStyle = ink("graph"); ctx.fillRect(L, row.y, R - L, row.h);
   const base = row.y + row.h - 6, hgt = row.h - 6, hi = speedMax(t0, t1);
   const y = v => base - v / hi * hgt;
   const step = niceValueStep(hi, row.h, 26);
-  ctx.strokeStyle = "#252a33";
+  ctx.strokeStyle = ink("grid");
   for (let v = step; v < hi; v += step) { const yy = Math.round(y(v)) + .5; ctx.beginPath(); ctx.moveTo(L, yy); ctx.lineTo(R, yy); ctx.stroke(); }
   // state strip
   if (VIS.tlStrip && S.run && S.run.kinds) {  // one rectangle per stretch of the same kind, not one per tick
@@ -2200,7 +2239,7 @@ function drawSpeedRow(ctx, row, L, R, t0, t1) {
     const last = Math.min(t1 + 1, S.run.kinds.length);
     for (let t = t0; t < last; t++) {
       const k = S.run.kinds[t];
-      const c = k === "ground" ? "#4f9a45" : k === "contact" ? "#3a6fc0" : (k === "teleport" || k === "event") ? "#e05555" : null;
+      const c = k === "ground" ? ink("key-jump") : k === "contact" ? ink("key-w") : (k === "teleport" || k === "event") ? ink("tele") : null;
       if (c !== color) { flush(t); from = t; color = c; }
     }
     flush(last);
@@ -2224,30 +2263,30 @@ function drawSpeedRow(ctx, row, L, R, t0, t1) {
     ctx.stroke(); ctx.setLineDash([]);
   };
   const fresh = pvCurrent();
-  if (S.ghost && !fresh && VIS.ghost) line(S.ghost.hspeed, "rgba(150,150,150,.7)", []);
-  if (S.run) line(S.run.hspeed, fresh ? "rgba(207,227,255,.45)" : "#cfe3ff", []);
+  if (S.ghost && !fresh && VIS.ghost) line(S.ghost.hspeed, ink("older", .7), []);
+  if (S.run) line(S.run.hspeed, fresh ? ink("played", .45) : ink("played"), []);
   const g = VIS.est ? guess() : null;
-  if (g && !fresh) { ctx.lineWidth = 1.6; line(g.hspeed, "#ffb347", [5, 3], g.first); ctx.lineWidth = 1; }
-  if (S.pv) { ctx.lineWidth = fresh ? 2 : 1.2; line(S.pv.hspeed, fresh ? "#ffffff" : "rgba(255,255,255,.35)", fresh ? [] : [2, 3]); ctx.lineWidth = 1; }
+  if (g && !fresh) { ctx.lineWidth = 1.6; line(g.hspeed, ink("newline"), [5, 3], g.first); ctx.lineWidth = 1; }
+  if (S.pv) { ctx.lineWidth = fresh ? 2 : 1.2; line(S.pv.hspeed, fresh ? ink("bright") : ink("bright", .35), fresh ? [] : [2, 3]); ctx.lineWidth = 1; }
   // speed lost hitting things: red bars hanging from the top, longer for more (the most in each pixel column)
   const cols = new Map();
   for (const hh of pathHits()) if (hh.t >= t0 && hh.t <= t1) { const xx = Math.floor(tx(hh.t)); cols.set(xx, Math.max(cols.get(xx) || 0, hh.lost)); }
-  ctx.fillStyle = "rgba(255,80,80,.85)";
+  ctx.fillStyle = ink("hit", .85);
   const wpx = Math.max(1, Math.floor(tx(1) - tx(0)) - 1);
   for (const [xx, lost] of cols) ctx.fillRect(xx, row.y, wpx, Math.min(row.h * 0.4, 3 + Math.sqrt(lost) * 1.5));
-  if (!S.run) { ctx.fillStyle = "#8a93a3"; ctx.fillText("no run yet: the game's preview shows the speed a moment after an edit", L + 8, row.y + row.h / 2); }
+  if (!S.run) { ctx.fillStyle = ink("dim"); ctx.fillText("no run yet: the game's preview shows the speed a moment after an edit", L + 8, row.y + row.h / 2); }
 }
 function drawAxis(ctx, row, t0, t1, tstep) {  // the ruler: tick numbers, marks between them
-  ctx.fillStyle = "#1d2026"; ctx.fillRect(0, row.y, TL.el.clientWidth, row.h);
-  ctx.fillStyle = "#0c0d10"; ctx.fillRect(0, row.y + row.h - 1, TL.el.clientWidth, 1);
+  ctx.fillStyle = ink("panel"); ctx.fillRect(0, row.y, TL.el.clientWidth, row.h);
+  ctx.fillStyle = ink("edge"); ctx.fillRect(0, row.y + row.h - 1, TL.el.clientWidth, 1);
   const minor = tstep / 5;
-  ctx.strokeStyle = "#3a404b"; ctx.beginPath();
+  ctx.strokeStyle = ink("faint"); ctx.beginPath();
   for (let t = Math.ceil(t0 / minor) * minor; t <= t1; t += minor) {
     const x = Math.round(tx(t)) + .5, major = Math.abs(t / tstep - Math.round(t / tstep)) < 1e-6;
     ctx.moveTo(x, row.y + row.h - (major ? 8 : 4)); ctx.lineTo(x, row.y + row.h - 1);
   }
   ctx.stroke();
-  ctx.fillStyle = "#a3abb8"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+  ctx.fillStyle = ink("dim"); ctx.textBaseline = "middle"; ctx.textAlign = "left";
   for (let t = Math.ceil(t0 / tstep) * tstep; t <= t1; t += tstep) ctx.fillText(t, tx(t) + 3, row.y + row.h / 2 - 3);
 }
 
@@ -2427,17 +2466,17 @@ function clampView() {
 }
 function drawScroll() {
   const [ctx, w, h] = setupCanvas(SB.el);
-  ctx.clearRect(0, 0, w, h); ctx.fillStyle = "#14161a"; ctx.fillRect(0, 0, w, h);
+  ctx.clearRect(0, 0, w, h); ctx.fillStyle = ink("panel"); ctx.fillRect(0, 0, w, h);
   if (!S.norm) return;
   const L = TL.left, R = w - TL.right;
-  ctx.fillStyle = "#1c1f25"; ctx.fillRect(L, 3, R - L, h - 6);
-  for (const r of S.norm.strafe || []) { ctx.fillStyle = "rgba(88,214,141,.35)"; ctx.fillRect(sbX(r.from), 3, Math.max(1, sbX(r.to) - sbX(r.from)), h - 6); }
-  if (S.range) { ctx.fillStyle = "rgba(255,180,84,.45)"; ctx.fillRect(sbX(S.range[0]), 3, Math.max(1, sbX(S.range[1] + 1) - sbX(S.range[0])), h - 6); }
+  ctx.fillStyle = ink("graph"); ctx.fillRect(L, 3, R - L, h - 6);
+  for (const r of S.norm.strafe || []) { ctx.fillStyle = ink("good", .35); ctx.fillRect(sbX(r.from), 3, Math.max(1, sbX(r.to) - sbX(r.from)), h - 6); }
+  if (S.range) { ctx.fillStyle = ink("kf", .45); ctx.fillRect(sbX(S.range[0]), 3, Math.max(1, sbX(S.range[1] + 1) - sbX(S.range[0])), h - 6); }
   // the speed of the newest exact result, as an overview
   const run = newestPath();
   if (run && run.hspeed.length > 1) {
     let hi = 1; for (const v of run.hspeed) hi = Math.max(hi, v);
-    ctx.strokeStyle = "rgba(207,227,255,.55)"; ctx.beginPath();
+    ctx.strokeStyle = ink("played", .55); ctx.beginPath();
     const step = Math.max(1, Math.floor(run.hspeed.length / Math.max(1, R - L)));
     for (let t = 0; t < run.hspeed.length; t += step) {
       const x = sbX(t), y = h - 4 - run.hspeed[t] / hi * (h - 8);
@@ -2447,12 +2486,12 @@ function drawScroll() {
   }
   // the part the timeline above shows
   const a = Math.max(L, sbX(S.view.start)), b = Math.min(R, sbX(S.view.start + S.view.span));
-  ctx.fillStyle = "rgba(255,255,255,.13)"; ctx.fillRect(a, 1, Math.max(4, b - a), h - 2);
-  ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.strokeRect(Math.round(a) + .5, 1.5, Math.max(4, Math.round(b - a) - 1), h - 3);
-  ctx.fillStyle = "rgba(255,255,255,.75)"; ctx.fillRect(a, h / 2 - 5, 2, 10); ctx.fillRect(Math.max(a + 2, b - 2), h / 2 - 5, 2, 10);
+  ctx.fillStyle = ink("bright", .13); ctx.fillRect(a, 1, Math.max(4, b - a), h - 2);
+  ctx.strokeStyle = ink("bright", .6); ctx.strokeRect(Math.round(a) + .5, 1.5, Math.max(4, Math.round(b - a) - 1), h - 3);
+  ctx.fillStyle = ink("bright", .75); ctx.fillRect(a, h / 2 - 5, 2, 10); ctx.fillRect(Math.max(a + 2, b - 2), h / 2 - 5, 2, 10);
   // the cursor
-  ctx.fillStyle = "#fff"; ctx.fillRect(Math.round(sbX(S.tick + 0.5)) - 1, 0, 2, h);
-  ctx.fillStyle = "#8a93a3"; ctx.font = `11px ${UI_FONT}`; ctx.textBaseline = "middle"; ctx.fillText("all", 6, h / 2);
+  ctx.fillStyle = ink("link"); ctx.fillRect(Math.round(sbX(S.tick + 0.5)) - 1, 0, 2, h);
+  ctx.fillStyle = ink("dim"); ctx.font = `11px ${UI_FONT}`; ctx.textBaseline = "middle"; ctx.fillText("all", 6, h / 2);
 }
 function sbPart(x) {
   const a = sbX(S.view.start), b = sbX(S.view.start + S.view.span);
@@ -2503,14 +2542,14 @@ function fitPath() {
 }
 function px(x) { return (PV.cw || PV.el.clientWidth) / 2 + (x - PV.cx) * PV.scale; }
 function py(y) { return (PV.ch || PV.el.clientHeight) / 2 - (y - PV.cy) * PV.scale; }
-const PLAYED = "#e8eaed", NEWLINE = "#ffb454";  // the path: what the game played, what your edits make of it
+const PLAYED = ink("played"), NEWLINE = ink("newline");  // the path: what the game played, what your edits make of it
 function drawPath() {
   if (!VIS.open) return;
   drawLegend();
   if (window.View3D && View3D.active && View3D.active()) { drawPathMarkers(); return; }  // hidden behind the 3D view
   const [ctx, w, h] = setupCanvas(PV.el);
   PV.cw = w; PV.ch = h;
-  ctx.clearRect(0, 0, w, h); ctx.fillStyle = "#14161a"; ctx.fillRect(0, 0, w, h);
+  ctx.clearRect(0, 0, w, h); ctx.fillStyle = ink("viewport"); ctx.fillRect(0, 0, w, h);
   const jump = run => (run.tick_interval || 0.015) * 3500 * 2.5;
   const trace = (run, color, width, dash) => {
     ctx.lineWidth = width; ctx.setLineDash(dash || []); ctx.strokeStyle = color; ctx.beginPath();
@@ -2522,7 +2561,7 @@ function drawPath() {
   };
   const played = (r, width) => {  // in one colour, or in the colours of its speed
     if (VIS.speed) colored(r, width); else trace(r, PLAYED, width);
-    ctx.fillStyle = "#58d68d"; ctx.beginPath(); ctx.arc(px(r.x[0]), py(r.y[0]), 4, 0, 7); ctx.fill();
+    ctx.fillStyle = ink("good"); ctx.beginPath(); ctx.arc(px(r.x[0]), py(r.y[0]), 4, 0, 7); ctx.fill();
   };
   const colored = (r, width) => {
     const lo = Math.min(...r.hspeed), hi = Math.max(...r.hspeed);
@@ -2546,10 +2585,10 @@ function drawPath() {
   if (pr && pr.x.length) {
     // edited: the exact path up to the first changed tick, then the prediction (dashed); your line before the edit, dotted
     const ref = pr.ref, k = pr.from, lim = jump(ref);
-    if (S.ghost && VIS.ghost && S.ghost !== ref) trace(S.ghost, "rgba(150,150,150,.55)", 1);
-    if (S.run && VIS.run && S.run !== ref) trace(S.run, "rgba(170,170,170,.6)", 1.2);
+    if (S.ghost && VIS.ghost && S.ghost !== ref) trace(S.ghost, ink("older", .55), 1);
+    if (S.run && VIS.run && S.run !== ref) trace(S.run, ink("before", .6), 1.2);
     const old = S.line || ref, at = Math.max(0, k - 1);
-    trace({ x: old.x.slice(at), y: old.y.slice(at), tick_interval: old.tick_interval }, "rgba(163,173,184,.7)", 1.4, [2, 4]);
+    trace({ x: old.x.slice(at), y: old.y.slice(at), tick_interval: old.tick_interval }, ink("before", .7), 1.4, [2, 4]);
     let lo = Infinity, hi = -Infinity;
     for (const v of ref.hspeed) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
     for (const v of pr.hspeed) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
@@ -2564,27 +2603,27 @@ function drawPath() {
     if (k > 0 && k - 1 < ref.x.length) seg(ref.x[k - 1], ref.y[k - 1], pr.x[0], pr.y[0], pr.hspeed[0], [7, 4], NEWLINE);
     for (let i = 1; i < pr.x.length; i++) seg(pr.x[i - 1], pr.y[i - 1], pr.x[i], pr.y[i], pr.hspeed[i], [7, 4], NEWLINE);
     ctx.setLineDash([]); ctx.lineWidth = 1;
-    ctx.fillStyle = "#58d68d"; ctx.beginPath(); ctx.arc(px(ref.x[0]), py(ref.y[0]), 4, 0, 7); ctx.fill();
+    ctx.fillStyle = ink("good"); ctx.beginPath(); ctx.arc(px(ref.x[0]), py(ref.y[0]), 4, 0, 7); ctx.fill();
   } else {
-    if (S.ghost && !fresh && VIS.ghost) trace(S.ghost, "rgba(150,150,150,.55)", 1);
+    if (S.ghost && !fresh && VIS.ghost) trace(S.ghost, ink("older", .55), 1);
     if (S.run && VIS.run) {
-      if (fresh) trace(S.run, "rgba(170,170,170,.6)", 1.2); else played(S.run, 2.4);
+      if (fresh) trace(S.run, ink("before", .6), 1.2); else played(S.run, 2.4);
     }
     if (S.pv) {
-      if (fresh) played(S.pv, 2.6); else trace(S.pv, "rgba(255,255,255,.4)", 1.2, [2, 4]);
+      if (fresh) played(S.pv, 2.6); else trace(S.pv, ink("bright", .4), 1.2, [2, 4]);
     }
   }
   const hits = pathHits();
   if (hits.length) {  // red rings, bigger for more speed lost
-    ctx.strokeStyle = "rgba(255,80,80,.9)"; ctx.fillStyle = "rgba(255,80,80,.25)"; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = ink("hit", .9); ctx.fillStyle = ink("hit", .25); ctx.lineWidth = 1.5;
     for (const hh of hits) { ctx.beginPath(); ctx.arc(px(hh.x), py(hh.y), hitRadius(hh.lost), 0, 7); ctx.fill(); ctx.stroke(); }
     ctx.lineWidth = 1;
   }
   drawPathMarkers();
   // scale bar
   const units = niceValueStep(120 / PV.scale, 120, 120);
-  ctx.strokeStyle = "#8a93a3"; ctx.beginPath(); ctx.moveTo(w - 20 - units * PV.scale, h - 14); ctx.lineTo(w - 20, h - 14); ctx.stroke();
-  ctx.fillStyle = "#8a93a3"; ctx.textAlign = "right"; ctx.fillText(`${units} u`, w - 20, h - 22); ctx.textAlign = "left";
+  ctx.strokeStyle = ink("dim"); ctx.beginPath(); ctx.moveTo(w - 20 - units * PV.scale, h - 14); ctx.lineTo(w - 20, h - 14); ctx.stroke();
+  ctx.fillStyle = ink("dim"); ctx.textAlign = "right"; ctx.fillText(`${units} u`, w - 20, h - 22); ctx.textAlign = "left";
 }
 // what the lines are, for the top view and the 3D one
 function drawLegend() {
@@ -2592,10 +2631,10 @@ function drawLegend() {
   const fresh = pvCurrent(), pr = VIS.est && window.Predict ? Predict.result() : null, edited = pr && pr.x.length, out = [];
   const shown = edited ? pr.ref : fresh ? S.pv : VIS.run ? S.run : null, all = shown ? [...shown.hspeed, ...(edited ? pr.hspeed : [])] : [];
   if (shown) out.push(VIS.speed ? lgSpeed(all.reduce((a, v) => Math.min(a, v), Infinity), all.reduce((a, v) => Math.max(a, v), 0)) : line("played by the game", PLAYED));
-  if (edited) out.push(line(`new line, predicted${pr.done ? "" : "…"}`, NEWLINE, "dashed"), line("your line before", "#a3adb8", "dotted"));
-  else if (S.pv && !fresh) out.push(line("an older preview", "#a3adb8", "dotted"));
+  if (edited) out.push(line(`new line, predicted${pr.done ? "" : "…"}`, NEWLINE, "dashed"), line("your line before", ink("before"), "dotted"));
+  else if (S.pv && !fresh) out.push(line("an older preview", ink("before"), "dotted"));
   const grey = edited ? null : fresh ? VIS.run && S.run : VIS.ghost && S.ghost;
-  if (grey) out.push(line(esc(runLabel(grey)), "#8a8a8a"));
+  if (grey) out.push(line(esc(runLabel(grey)), ink("older")));
   const hits = pathHits();
   if (hits.length) out.push(`<span class="lghit"></span>${plural(hits.length, "hit")}, −${fmt(hits.reduce((a, hh) => a + hh.lost, 0), 0)} u/s`);
   insHTML("pathlegend", out.join('<span class="lgsep"></span>') || "no run yet");
@@ -2608,13 +2647,13 @@ function drawPathMarkers() {
   if (!VIS.open || !S.norm || (window.View3D && View3D.active && View3D.active())) return;
   if (BEND.window && markPath()) {  // a bend under way: the stretch it changes
     const r = markPath(), [w0, w1] = BEND.window;
-    ctx.strokeStyle = "rgba(255,209,102,.22)"; ctx.lineWidth = 12; ctx.lineCap = "round"; ctx.beginPath();
+    ctx.strokeStyle = ink("kf", .22); ctx.lineWidth = 12; ctx.lineCap = "round"; ctx.beginPath();
     for (let t = Math.max(0, w0); t <= Math.min(w1, r.x.length - 1); t++) { if (t === Math.max(0, w0)) ctx.moveTo(px(r.x[t]), py(r.y[t])); else ctx.lineTo(px(r.x[t]), py(r.y[t])); }
     ctx.stroke(); ctx.lineWidth = 1; ctx.lineCap = "butt";
   }
   const p = S.range && !BEND.window ? pathNow() : null;
   if (p) {  // the selected ticks
-    ctx.strokeStyle = "rgba(255,180,84,.28)"; ctx.lineWidth = 10; ctx.lineCap = "round"; ctx.beginPath();
+    ctx.strokeStyle = ink("newline", .28); ctx.lineWidth = 10; ctx.lineCap = "round"; ctx.beginPath();
     for (let t = S.range[0]; t <= Math.min(S.range[1], p.n - 1); t++) { if (t === S.range[0]) ctx.moveTo(px(p.x(t)), py(p.y(t))); else ctx.lineTo(px(p.x(t)), py(p.y(t))); }
     ctx.stroke(); ctx.lineWidth = 1; ctx.lineCap = "butt";
   }
@@ -2622,20 +2661,20 @@ function drawPathMarkers() {
   if (PM.drag && PM.tip) markTip(markText(PM.drag.m, PM.drag.part), PM.tip.x, PM.tip.y);  // the prediction moves on: so does the readout
   const fresh = pvCurrent();
   if (fresh && S.tick < S.pv.x.length) {
-    ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px(S.pv.x[S.tick]), py(S.pv.y[S.tick]), 7, 0, 7); ctx.stroke();
+    ctx.strokeStyle = ink("kf"); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px(S.pv.x[S.tick]), py(S.pv.y[S.tick]), 7, 0, 7); ctx.stroke();
   }
   if (S.run && S.tick < S.run.x.length) {
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px(S.run.x[S.tick]), py(S.run.y[S.tick]), 6, 0, 7); ctx.stroke();
+    ctx.strokeStyle = ink("bright"); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px(S.run.x[S.tick]), py(S.run.y[S.tick]), 6, 0, 7); ctx.stroke();
   }
   // the player's box (32 x 32 units) at the selected tick, as the game draws it
   const boxRun = fresh ? S.pv : S.run;
   if (VIS.box && boxRun && S.tick < boxRun.x.length) {
     const bx = boxRun.x[S.tick], by = boxRun.y[S.tick];
-    ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = ink("kf"); ctx.lineWidth = 1.5;
     ctx.strokeRect(px(bx - 16), py(by + 16), 32 * PV.scale, 32 * PV.scale);
   }
   const est = predictedAt(S.tick);
-  if (est) { ctx.strokeStyle = "#ffb347"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px(est.x), py(est.y), 5, 0, 7); ctx.stroke(); }
+  if (est) { ctx.strokeStyle = ink("newline"); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px(est.x), py(est.y), 5, 0, 7); ctx.stroke(); }
 }
 PV.el.addEventListener("wheel", e => {
   e.preventDefault(); const { x, y } = mpos(e, PV.el);
@@ -2686,7 +2725,7 @@ function centerOnTick() {
 // inputs last played (the fresh preview, else the last run). Drag one along the path to move it to another
 // tick, or a keyframe's arrow to turn its yaw (Shift: ten times finer). The path holds still while you
 // drag; the next preview shows where the change takes the run.
-const YAW_KEY = "#4fd1c5";
+const YAW_KEY = ink("played");
 const PM = { hover: null, drag: null, ver: 0, hits: [] };  // ver: goes up with every edit (the 3D view rebuilds its marks)
 function markPath() { return newestPath(); }
 function pathMarks(path) {
@@ -2701,7 +2740,7 @@ function pathMarks(path) {
   return out.sort((a, b) => a.tick - b.tick);
 }
 const sameMark = (a, b) => !!a && !!b && a.kind === b.kind && (a.kind === "yaw" ? a.key === b.key : a.range === b.range);
-function markColor(m) { return m.kind === "yaw" ? YAW_KEY : KEYCOLOR[m.range.key] || "#aab3c2"; }
+function markColor(m) { return m.kind === "yaw" ? YAW_KEY : KEYCOLOR[m.range.key] || ink("dim"); }
 function markSelected(m) {
   return !!S.sel && (m.kind === "yaw" ? S.sel.type === "yaw" && S.norm.yaw[S.sel.index] === m.key : S.sel.type === "range" && S.sel.range === m.range);
 }
@@ -3017,7 +3056,7 @@ function drawMarks2D(ctx, path) {
         ctx.stroke();
       }
       const r = lit ? 6.5 : 4.5;
-      ctx.fillStyle = markSelected(m) ? "#ffd166" : col; ctx.strokeStyle = "#0c0d10"; ctx.lineWidth = 1;
+      ctx.fillStyle = markSelected(m) ? ink("kf") : col; ctx.strokeStyle = ink("edge"); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill(); ctx.stroke();
       PM.hits.push({ m, x, y, tx, ty });
     } else {  // beside the path, keys on the same tick side by side, joined to their tick
@@ -3028,9 +3067,9 @@ function drawMarks2D(ctx, path) {
       ctx.strokeStyle = col; ctx.fillStyle = col; ctx.globalAlpha = lit ? 0.9 : 0.45; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(cx, cy); ctx.stroke(); ctx.globalAlpha = 1;
       ctx.lineWidth = lit ? 2 : 1.6; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7);
-      if (m.kind === "release") { ctx.fillStyle = "#14161a"; ctx.fill(); ctx.stroke(); } else ctx.fill();
+      if (m.kind === "release") { ctx.fillStyle = ink("viewport"); ctx.fill(); ctx.stroke(); } else ctx.fill();
       if (m.kind === "tap") { ctx.beginPath(); ctx.arc(cx, cy, r + 2.6, 0, 7); ctx.stroke(); }
-      if (markSelected(m)) { ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, r + 4.5, 0, 7); ctx.stroke(); }
+      if (markSelected(m)) { ctx.strokeStyle = ink("kf"); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, r + 4.5, 0, 7); ctx.stroke(); }
       PM.hits.push({ m, x: cx, y: cy });
     }
   }
@@ -3606,7 +3645,7 @@ function drawThumb(c, pts) {
   if (!w || !h) return;
   c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
   const ctx = c.getContext("2d");
-  ctx.scale(dpr, dpr); ctx.fillStyle = "#101114"; ctx.fillRect(0, 0, w, h);
+  ctx.scale(dpr, dpr); ctx.fillStyle = ink("field"); ctx.fillRect(0, 0, w, h);
   // the stretches between teleports, but not a lone point (a teleport on the last tick, to the end zone)
   const segs = [];
   for (const p of pts || []) { if (!p) segs.push([]); else { if (!segs.length) segs.push([]); segs[segs.length - 1].push(p); } }
@@ -3614,7 +3653,7 @@ function drawThumb(c, pts) {
   pts = kept.flatMap((sg, i) => i ? [null, ...sg] : sg);
   const P = kept.flat();
   if (P.length < 2) {
-    ctx.fillStyle = "#4d5462"; ctx.font = `12px ${UI_FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = ink("faint"); ctx.font = `12px ${UI_FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText("not run yet", w / 2, h / 2); return;
   }
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, v0 = Infinity, v1 = -Infinity;
@@ -3629,7 +3668,7 @@ function drawThumb(c, pts) {
     ctx.strokeStyle = speedColor((a[2] + b[2]) / 2, v0, v1);
     ctx.beginPath(); ctx.moveTo(X(a[0]), Y(a[1])); ctx.lineTo(X(b[0]), Y(b[1])); ctx.stroke();
   }
-  for (const [p, col] of [[P[0], "#58d68d"], [P[P.length - 1], "#f2f5f9"]]) {
+  for (const [p, col] of [[P[0], ink("good")], [P[P.length - 1], ink("played")]]) {
     ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 3.5, 0, Math.PI * 2); ctx.fill();
   }
 }
@@ -3893,7 +3932,7 @@ function drawLookPreview() {
   let zlo = Infinity, zhi = -Infinity;
   for (const z of c.z) { zlo = Math.min(zlo, z); zhi = Math.max(zhi, z); }
   if (zhi - zlo < 1) zhi = zlo + 1;
-  ctx.fillStyle = "rgba(90,169,255,.10)"; ctx.beginPath(); ctx.moveTo(X(0), h);
+  ctx.fillStyle = ink("link", .1); ctx.beginPath(); ctx.moveTo(X(0), h);
   for (let i = 0; i < n; i++) ctx.lineTo(X(i), h - 8 - (c.z[i] - zlo) / (zhi - zlo) * (h - 24));
   ctx.lineTo(X(n - 1), h); ctx.closePath(); ctx.fill();
   const now = Array.from({ length: n }, (_, i) => viewPitchAt(c.from + i));
@@ -3902,17 +3941,17 @@ function drawLookPreview() {
   if (hi - lo < 10) { const m = (hi + lo) / 2; lo = m - 5; hi = m + 5; }
   const pad = (hi - lo) * 0.1, Y = v => 4 + (v - lo + pad) / (hi - lo + 2 * pad) * (h - 8);  // down is down
   ctx.font = `11px ${UI_FONT}`; ctx.textBaseline = "middle";
-  if (lo < 0 && hi > 0) { ctx.strokeStyle = "#2e333c"; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(0, Y(0)); ctx.lineTo(w, Y(0)); ctx.stroke(); ctx.setLineDash([]); }
-  ctx.strokeStyle = "rgba(255,107,107,.6)";
+  if (lo < 0 && hi > 0) { ctx.strokeStyle = ink("zero"); ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(0, Y(0)); ctx.lineTo(w, Y(0)); ctx.stroke(); ctx.setLineDash([]); }
+  ctx.strokeStyle = ink("bad", .6);
   for (const t of c.jumps) { const x = X(t - c.from); ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
   const line = (vals, color, width) => {
     ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
     vals.forEach((v, i) => { if (i === 0) ctx.moveTo(X(i), Y(v)); else ctx.lineTo(X(i), Y(v)); });
     ctx.stroke(); ctx.lineWidth = 1;
   };
-  line(now, "rgba(160,168,182,.55)", 1);
-  line(c.values, "#ffb86b", 1.6);
-  ctx.fillStyle = "#8a93a3";
+  line(now, ink("dim", .55), 1);
+  line(c.values, ink("look"), 1.6);
+  ctx.fillStyle = ink("dim");
   ctx.fillText("▲ up", 8, 10);
   ctx.fillText("▼ down", 8, h - 10);
   ctx.textAlign = "right"; ctx.fillText(`${lo.toFixed(0)}° … ${hi.toFixed(0)}°`, w - 8, 10); ctx.textAlign = "left";
@@ -4107,12 +4146,12 @@ function pvDraw() {
     if (PV3.pending && !PV3.retry) PV3.retry = setTimeout(() => { PV3.retry = 0; pvDraw(); }, 400);  // while the map loads
   }
   const ctx = c.getContext("2d");
-  if (PV3.ok) { pvSky(ctx, w, h, PV3.pitch); ctx.drawImage(PV3.frame, 0, 0); } else { ctx.fillStyle = "#0b0c0f"; ctx.fillRect(0, 0, w, h); }
+  if (PV3.ok) { pvSky(ctx, w, h, PV3.pitch); ctx.drawImage(PV3.frame, 0, 0); } else { ctx.fillStyle = ink("field"); ctx.fillRect(0, 0, w, h); }
   $("pvmsg").textContent = PV3.ok ? "" : PV3.why || PV3.wait;
   pvVelo(ctx, w, vw, r, t);
   const slider = $("pvtick");
   slider.max = Math.max(0, n - 1); slider.value = Math.round(t);
-  slider.style.setProperty("--fill", `${n > 1 ? t / (n - 1) * 100 : 0}%`);
+  fillSlider(slider);
   $("pvtime").textContent = `${(t * ((r && r.tick_interval) || 0.015)).toFixed(3)} s`;
   const only = [$("r_viewmodel").checked && "the weapon", $("r_motion_blur").checked && "motion blur"].filter(Boolean);
   $("pvnote").textContent = [`${vw} × ${vh}`, `tick ${Math.round(t)}`, PV3.ok ? PV3.wait : "",
@@ -4132,7 +4171,7 @@ function pvVelo(ctx, w, vw, r, t) {
   const font = `${italic ? "italic " : ""}${weight} ${size}px "${$("r_velo_font").value}", ${UI_FONT}`;
   const x = w / 2 + (+$("r_velo_x").value || 0) / 100 * w / 2, y = h / 2 + (+$("r_velo_y").value || 0) / 100 * h / 2;
   const align = { left: "left", right: "right" }[$("r_velo_anchor").value] || "center";
-  const rgba = (hex, setting) => `rgba(${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(",")},${+((setting || "").split(" ")[3] || 255) / 255})`;
+  const rgba = (hex, setting) => `rgba(${rgb(hex).join(",")},${+((setting || "").split(" ")[3] || 255) / 255})`;
   const sv = RENDER.st.settings, col = rgba($("r_velo_color").value, sv.velo_color), bcol = rgba($("r_velo_border_color").value, sv.velo_border_color);
   const border = (+$("r_velo_border").value || 0) * k, shadow = (+$("r_velo_shadow").value || 0) * k;
   ctx.save(); ctx.font = font; ctx.textAlign = align; ctx.textBaseline = "middle";

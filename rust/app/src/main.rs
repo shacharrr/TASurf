@@ -46,7 +46,7 @@ const CLOSE_SCRIPT: &str = r#"(() => {
 static EDITOR_LOADED: AtomicBool = AtomicBool::new(false);
 
 /// The page's own background (--bg in index.html): the window shows it before the page draws, not white.
-const BACKGROUND: Color = Color(0x14, 0x16, 0x1a, 0xff);
+const BACKGROUND: Color = Color(0x16, 0x16, 0x16, 0xff);
 
 /// Tells the page it's in the app, not a browser: it then keeps the browser's right-click menu, the mouse's back
 /// and forward buttons and file drops to itself (index.html, TASURF_APP).

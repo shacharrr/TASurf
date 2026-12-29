@@ -294,7 +294,7 @@
     const turning = mine && (P.what === "turn" || P.what === "add"), deg = turning ? P.deg : turned(from, to) || 0;
     const most = Math.min(180, Math.max(20, Math.ceil(2 * bestTurn(from, to)), Math.ceil(Math.abs(deg))));
     $("turnby").min = -most; $("turnby").max = most;
-    setValue("turnby", Math.round(deg)); setValue("turnin", Math.round(deg));
+    setValue("turnby", Math.round(deg)); setValue("turnin", Math.round(deg)); fillSlider($("turnby"));
     const how = turning ? P.playing : aimed ? "swing" : "";
     $("turnhow").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.how === how));
     $("swingf").hidden = how !== "swing";
@@ -337,7 +337,7 @@
   });
   $("cardside").onclick = e => { const b = e.target.closest("button"); if (b) setSide(b.dataset.side); };
   const degNow = () => +$("turnin").value || 0;
-  $("turnby").oninput = e => { $("turnin").value = e.target.value; turnTo(+e.target.value); };
+  $("turnby").oninput = e => { $("turnin").value = e.target.value; fillSlider(e.target); turnTo(+e.target.value); };
   $("turnby").onpointerup = e => e.target.blur();  // the shortcuts work again
   $("turnin").onchange = () => turnTo(Math.max(-180, Math.min(180, degNow())));
   $("turnhow").onclick = e => { const b = e.target.closest("button"); if (b) turnTo(degNow(), { how: b.dataset.how }); };
