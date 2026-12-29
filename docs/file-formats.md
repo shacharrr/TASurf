@@ -56,8 +56,8 @@ the recording itself.
 ```
 version 0.6.0
 map surf_beginner
-mode edit            edit, record, or off (tas_bot 0)
-bot ready            ready, none, adding, dead, reload-map, off
+mode edit            edit or record
+bot ready            ready, none, adding, dead, reload-map
 ready no             can a request be played now
 why you're in record mode: type tas_mode edit in the game (requests wait until then)
 player alive         alive, dead, spectator, none

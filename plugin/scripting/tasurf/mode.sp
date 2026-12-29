@@ -1,6 +1,6 @@
 // Edit mode and record mode for the human player (tas_mode).
 //
-// Edit mode (the default, with the replay bot, tas_bot 1): you fly in noclip without
+// Edit mode (the default): you fly in noclip without
 // weapons, can't take damage and don't block anyone. Runs and previews play on the replay
 // bot (bot.sp), so you can watch from wherever you are. Record mode: you're a normal player
 // again (walking, without a weapon: 260, as the replay bot) for tas_record, e.g. a prestrafe or a
@@ -22,21 +22,9 @@ bool g_HaveEditPos[MAXPLAYERS + 1];
 int g_FrozenUserId;                     // held still while a sped-up preview plays (preview.sp)
 MoveType g_FrozenMoveType;
 
-bool Mode_EditActive()
-{
-	return g_cvBot.BoolValue && g_Mode == Mode_Edit;
-}
-
 void Mode_Name(char[] out, int maxlen)
 {
-	if (!g_cvBot.BoolValue)
-	{
-		strcopy(out, maxlen, "off");
-	}
-	else
-	{
-		strcopy(out, maxlen, g_Mode == Mode_Edit ? "edit" : "record");
-	}
+	strcopy(out, maxlen, g_Mode == Mode_Edit ? "edit" : "record");
 }
 
 void Mode_OnClientPutInServer(int client)
@@ -62,7 +50,7 @@ void Mode_OnMapStart()
 // In edit mode you don't pick weapons up while flying around (they stay where they are).
 public Action Hook_WeaponCanUse(int client, int weapon)
 {
-	if (Mode_EditActive() && GetGameTime() > g_SpawnGrace[client])
+	if (g_Mode == Mode_Edit && GetGameTime() > g_SpawnGrace[client])
 	{
 		return Plugin_Handled;
 	}
@@ -74,7 +62,7 @@ bool Mode_IsFrozen(int client)
 	return g_FrozenUserId != 0 && GetClientUserId(client) == g_FrozenUserId;
 }
 
-// Make the human match the mode. changed: the mode (or tas_bot) just changed, so also undo
+// Make the human match the mode. changed: the mode just changed, so also undo
 // edit mode for record mode; otherwise record mode only takes away weapons (a respawn gives
 // some back), so you move as the replay bot does.
 void Mode_Apply(int client, bool changed)
@@ -87,7 +75,7 @@ void Mode_Apply(int client, bool changed)
 	{
 		return;  // a preview holds you still, or the run is playing on you
 	}
-	if (Mode_EditActive())
+	if (g_Mode == Mode_Edit)
 	{
 		if (GetEntityMoveType(client) != MOVETYPE_NOCLIP)
 		{
@@ -121,7 +109,7 @@ void Mode_ApplyCollision(int client)
 	{
 		return;
 	}
-	bool through = Mode_EditActive() || g_RunState != Run_Idle;
+	bool through = g_Mode == Mode_Edit || g_RunState != Run_Idle;
 	if (g_RunState != Run_Idle && g_RunClient == client)
 	{
 		through = false;  // the run plays on you
@@ -164,7 +152,7 @@ void Mode_ApplyAll(bool changed)
 void Mode_Tick(int human)
 {
 	Mode_ApplyCollision(human);
-	if (!Mode_EditActive() || human <= 0 || !IsPlayerAlive(human))
+	if (g_Mode != Mode_Edit || human <= 0 || !IsPlayerAlive(human))
 	{
 		return;
 	}
@@ -187,7 +175,7 @@ void Mode_OnSpawn(int client)
 public Action Timer_ModeSpawn(Handle timer, int userid)
 {
 	int client = GetClientOfUserId(userid);
-	if (client <= 0 || !IsClientInGame(client) || !IsPlayerAlive(client) || !Mode_EditActive())
+	if (client <= 0 || !IsClientInGame(client) || !IsPlayerAlive(client) || g_Mode != Mode_Edit)
 	{
 		return Plugin_Stop;
 	}
@@ -243,11 +231,6 @@ void Mode_Set(int mode, int human)
 public Action Cmd_Mode(int client, int args)
 {
 	int human = ResolveTarget(client);
-	if (!g_cvBot.BoolValue)
-	{
-		TAS_Print(client, "edit mode needs the replay bot (tas_bot 1). With tas_bot 0 you play normally and runs play on you.");
-		return Plugin_Handled;
-	}
 	int want = g_Mode == Mode_Edit ? Mode_Record : Mode_Edit;
 	if (args >= 1)
 	{
@@ -274,9 +257,4 @@ public Action Cmd_Mode(int client, int args)
 	}
 	Mode_Set(want, human);
 	return Plugin_Handled;
-}
-
-public void OnBotConVarChanged(ConVar convar, const char[] oldValue, const char[] newValue)
-{
-	Mode_ApplyAll(true);
 }

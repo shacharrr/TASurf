@@ -43,8 +43,8 @@ Every field of the command is overwritten: buttons, forward/side/up move,
 pitch/yaw/roll, impulse, weapon select, mouse deltas. What you do with the
 keyboard or mouse during a run has no effect on it.
 
-With `tas_view_follow 1` (the default), the camera also turns with the
-replay: before each tick the player's eye angles are snapped to that tick's
+The replay bot's eyes turn with the replay, and with `tas_view_follow 1`
+(the default) so does your camera while a recording from a tick plays you there: before each tick the player's eye angles are snapped to that tick's
 angles with an angles-only `TeleportEntity`. In SDK 2013 that sets the local
 and eye angles and touches no position, velocity or triggers. The movement
 code reads the command's angles, which are already set. Comparing a replay

@@ -6,9 +6,7 @@
 // (overwritten each time) instead of a numbered run, and doesn't count as a "last run" for
 // comparisons.
 //
-// On the replay bot (the default), you're held still while it plays: with time sped up,
-// noclip would fly you 20 times as far. With tas_bot 0 it plays on you, your view stays
-// where you were (tas_preview_lock_view), and afterwards you're put back.
+// You're held still while it plays: with time sped up, noclip would fly you 20 times as far.
 //
 // A newer editor request replaces a preview that's still playing (Preview_Supersede): the
 // stale one is dropped and the new one starts at once, still sped up.
@@ -17,73 +15,13 @@ bool g_PreviewSpedUp;
 bool g_PreviewSetCheats;
 char g_PreviewOldTimescale[32];
 int g_PreviewRunner;
-int g_PreviewViewer;
-float g_PreviewReturnOrigin[3];
-float g_PreviewReturnAngles[3];
-int g_PreviewCamera = INVALID_ENT_REFERENCE;
-
-// Keep the player's view where they were standing while their body plays the
-// preview elsewhere. Rendering only: the view entity doesn't take part in
-// movement. If the camera can't be made, the preview still runs, just visibly.
-void Preview_LockView(int client)
-{
-	if (!g_cvPreviewLockView.BoolValue || g_PreviewCamera != INVALID_ENT_REFERENCE)
-	{
-		return;
-	}
-	int cam = CreateEntityByName("point_viewcontrol");
-	if (cam == -1)
-	{
-		return;
-	}
-	DispatchKeyValue(cam, "spawnflags", "0");
-	DispatchSpawn(cam);
-	float eye[3];
-	GetClientEyePosition(client, eye);
-	TeleportEntity(cam, eye, g_PreviewReturnAngles, NULL_VECTOR);
-	SetClientViewEntity(client, cam);
-	g_PreviewCamera = EntIndexToEntRef(cam);
-}
-
-void Preview_UnlockView(int client)
-{
-	if (g_PreviewCamera == INVALID_ENT_REFERENCE)
-	{
-		return;
-	}
-	if (client > 0 && IsClientInGame(client))
-	{
-		SetClientViewEntity(client, client);
-	}
-	int cam = EntRefToEntIndex(g_PreviewCamera);
-	if (cam > 0 && IsValidEntity(cam))
-	{
-		AcceptEntityInput(cam, "Kill");
-	}
-	g_PreviewCamera = INVALID_ENT_REFERENCE;
-}
 
 // Safe to call again for a preview that replaces another: what's saved stays saved.
 void Preview_Enter(int runner, int viewer)
 {
-	bool first = !g_Preview;
 	g_Preview = true;
 	g_PreviewRunner = runner;
-	g_PreviewViewer = viewer;
-	if (runner == viewer)
-	{
-		if (first)
-		{
-			GetClientAbsOrigin(runner, g_PreviewReturnOrigin);
-			GetClientEyeAngles(runner, g_PreviewReturnAngles);
-			g_PreviewReturnAngles[2] = 0.0;
-		}
-		Preview_LockView(runner);
-	}
-	else
-	{
-		Mode_Freeze(viewer);
-	}
+	Mode_Freeze(viewer);
 	Timescale_Raise(viewer);
 }
 
@@ -136,25 +74,14 @@ void Timescale_Restore()
 void Preview_Restore()
 {
 	Timescale_Restore();
-	int runner = g_PreviewRunner, viewer = g_PreviewViewer;
-	if (runner == viewer && runner > 0 && IsClientInGame(runner) && IsPlayerAlive(runner))
-	{
-		float still[3];
-		TeleportEntity(runner, g_PreviewReturnOrigin, g_PreviewReturnAngles, still);
-		Preview_UnlockView(runner);
-	}
-	else
-	{
-		Preview_UnlockView(viewer);
-		Mode_Unfreeze();
-	}
+	Mode_Unfreeze();
+	int runner = g_PreviewRunner;
 	if (runner > 0 && runner == Bot_Get() && IsPlayerAlive(runner))
 	{
 		Bot_Idle(runner);
 	}
 	g_Preview = false;
 	g_PreviewRunner = 0;
-	g_PreviewViewer = 0;
 }
 
 // A newer request arrived while an editor preview is playing: drop this one quietly and

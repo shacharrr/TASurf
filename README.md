@@ -68,9 +68,8 @@ Currently there is no documentation. Most functionality is explained in the app 
 | `tas_marker_interval` | 0 | white marker every N ticks; 0 = once per second |
 | `tas_beam_width`, `tas_beam_material`, `tas_draw_z_offset` | 2, `materials/sprites/laserbeam.vmt`, 2 | look of the path |
 | `tas_color_speed_min/max` | -1 | speed range for blue→red; -1 = the run's own min/max |
-| `tas_bot` | 1 | 1: runs and previews play on the replay bot and you edit in noclip. 0: no bot; they play on you, a normal player (TASurf 0.5 behaviour) |
 | `tas_bot_name` | TAS | the replay bot's name |
-| `tas_view_follow` | 1 | with `tas_bot 0`: turn your camera with the replayed yaw/pitch during `tas_run` (view angles only) |
+| `tas_view_follow` | 1 | recording from a tick: turn your camera with the replayed yaw/pitch until your turn (view angles only) |
 | `tas_record_max_seconds` | 600 | recordings stop and save after this long |
 | `tas_record_lead_in` | 2 | recording from a tick: seconds of normal speed (with a countdown) before your turn |
 | `tas_draw_box` | 1 | draw the player's collision box at the tick selected in the editor |
@@ -79,7 +78,6 @@ Currently there is no documentation. Most functionality is explained in the app 
 | `tas_fall_damage` | 0 | 0: no fall damage, as on surf servers: landing hard (at the bottom of a ramp, say) takes no health and doesn't start CS:S's damage slowdown. For you and the replay bot; every run records the value. 1: CS:S's own |
 | `tas_autobhop` | 1 | while you play (between runs, and your own turn in `tas_record`): holding jump jumps again as you land. Recordings keep the jumps as played, so they replay the same either way. A timeline's runs use its own **Auto bhop** setting instead |
 | `tas_draw_ghost` | 1 | also draw the previous run of the same timeline, thin and grey |
-| `tas_preview_lock_view` | 1 | with `tas_bot 0`: keep your view where you were standing while a preview plays on you |
 | `tas_preview_timescale` | 20 | how many times faster than real time a preview plays (`host_timescale`; turns on `sv_cheats` for the preview if it's off, and back off afterwards) |
 
 ### Edit mode, record mode and the replay bot (Ingame)
@@ -94,7 +92,6 @@ Currently there is no documentation. Most functionality is explained in the app 
   TASurf writes a minimal `cstrike/maps/<map>.nav` (one area, no paths) and
   reloads the map once. Delete that file if you ever want CS:S to generate a
   real one for AI bots.
-* `tas_bot 0` turns all of this off: no bot, no noclip, and runs play on you.
 
 ### Recording your own play
 
@@ -212,7 +209,7 @@ tasurf check "C:/Program Files (x86)/Steam/steamapps/common/Counter-Strike Sourc
 * **The bot plays a run differently from you:** a recording replayed on the bot
   should be `bit-identical` to the recording. `tas_status` should say "the replay bot moves like a player"; before
   plugin 0.17 it crouch-jumped on every jump. If a recording still differs, please open an issue with the console
-  output; `tas_bot 0` plays runs on you as before.
+  output.
 
 ## Development
 

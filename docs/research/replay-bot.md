@@ -27,6 +27,7 @@ wrong for a player, and a player's recording doesn't replay on it.
 3. **Hold duck, or correct the position after the tick.** Holding duck starts a real duck, and a correction after the
    move can't undo what the ducked box already hit.
 4. **Play runs on the person again** (`tas_bot 0`). Exact, but takes away editing while a run plays.
+   Removed on 2026-12-29, once the bot was proven in game (below).
 5. **Chosen: change the two branches.** Each is one byte in `server.dll`'s memory, never on disk:
    `je` to `jmp` in the jump, `mov cl, 1` to `mov cl, 0` in the mask. Everything else about the bot stays a bot.
 
