@@ -4208,8 +4208,7 @@ function gameChipOf(g, stopped) {
     const { st, busy, log, error } = Start.setup;
     if (busy) return { dot: "busy", text: "Starting the game…", tip: log[log.length - 1] || "" };
     if (st && !st.game_running) return { dot: error ? "bad" : "", text: "Game off", tip: error || "", act: "start", actText: "Start" };
-    return st && st.launch.state === "running" ? { dot: "busy", text: "Join a team in the game", tip: "The game is starting. TASurf can use it once you're on a team" }
-      : { dot: "warn", text: "Game not responding", tip: g.detail || "" };
+    return st && st.launch.state === "running" ? notReadyChip(g, st.launch) : { dot: "warn", text: "Game not responding", tip: g.detail || "" };
   }
   if (g.state && g.state !== "idle") return { dot: "busy", text: GAME_BUSY[g.state] || "Game busy", tip: g.detail || "" };
   if (want && g.map && g.map.toLowerCase() !== want.toLowerCase()) {
@@ -4218,6 +4217,18 @@ function gameChipOf(g, stopped) {
       : { dot: "warn", text: `Game on ${g.map}`, tip: `This timeline is for ${want}`, act: "switch", actText: "Switch map" };
   }
   return { dot: "good", text: "Game ready", tip: `TASurf ${g.version || "?"}${g.map ? " on " + g.map : ""}` };
+}
+// A game started from here that can't play a run yet: what the plugin says it waits for or, when nothing comes from it, why.
+const LOADING = 90;  // seconds a map may take before silence means the plugin isn't there
+function notReadyChip(g, launch) {
+  if (g.age != null && g.age <= 5) {
+    return g.player === "none" || g.player === "spectator" ? { dot: "busy", text: "Join a team in the game", tip: "TASurf can use the game once you're on a team" }
+      : { dot: "busy", text: "Game not ready yet", tip: g.detail || "" };
+  }
+  if (launch.plugin_error) return { dot: "bad", text: "TASurf didn't load in the game", tip: `SourceMod couldn't load TASurf's plugin: ${launch.plugin_error}` };
+  const silent = Math.min(Date.now() / 1000 - launch.started, g.age != null ? g.age : Infinity);
+  return silent < LOADING ? { dot: "busy", text: "Game loading…", tip: "Waiting for the map, and TASurf's plugin in it" }
+    : { dot: "bad", text: "TASurf isn't running in the game", tip: "The game is open, but TASurf's plugin isn't answering. Close the game and start it from here again" };
 }
 function renderGameChips(stopped) {
   const c = gameChipOf(S.game, stopped), el = $("game");
