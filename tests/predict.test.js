@@ -27,12 +27,10 @@ async function simulator(fixture, timeline) {
 }
 const load = name => JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures", name + ".json.gz"))));
 
-// wrong: single ticks known to come out wrong, each a surface the box ends a rounding away from (the game counts in float32)
-for (const [name, what, wrong] of [
-  ["beginner_full_run", "4263 ticks: ramps, walls, jumps, ducking on the ground and in the air", [3514]],
-  ["devs_ramp_wall", "a ramp's end and a wall", []],
-  ["devs_teleports", "ramps and teleports", []],
-  ["leet_ramps", "long ramps", []],
+// both played by CS:S as it is since its December 2026 update, which changed how a player slides
+for (const [name, what] of [
+  ["beginner_full_run", "4263 ticks: ramps, walls, teleports, jumps, ducking on the ground and in the air"],
+  ["year3000_ramps", "1072 ticks: a jump and long ramps at up to 2338 u/s"],
 ]) {
   test(`${name}: ${what}`, async () => {
     const run = load(name), sim = await simulator(run), n = run.x.length;
@@ -42,7 +40,7 @@ for (const [name, what, wrong] of [
       const dv = Math.hypot(o.vel[0] - run.vx[t], o.vel[1] - run.vy[t], o.vel[2] - run.vz[t]);
       if (o.err > TICK_ERROR || dv > 0.1) bad.push(t);
     }
-    assert.deepEqual(bad, wrong, "ticks that don't end where the game's did");
+    assert.deepEqual(bad, [], "ticks that don't end where the game's did");
     const whole = sim.replay(run, 1, n), worst = Math.max(...whole.map(o => o.err));
     assert.ok(worst < RUN_ERROR, `played from the first tick, the run strays ${worst.toFixed(3)} u`);
   });
@@ -67,7 +65,7 @@ test("a faster yaw over a ramp ends where the run did, sooner", async () => {
 // Yaw keys are absolute angles, so a change early on spoils the ticks after it, which nobody touched: the root of
 // "yaw changes feel unpredictable" (docs/research/back-to-your-line.md)
 test("after a small yaw edit, a stretch brings the rest of the run back to its line", async () => {
-  const run = load("beginner_full_run"), timeline = timelineOf(run), edit = 2360;
+  const run = load("beginner_full_run"), timeline = timelineOf(run), edit = 1300;
   for (let t = edit - 19; t < edit + 20; t++) {  // a key dragged 3 degrees
     const u = 1 - Math.abs(t - edit) / 20;
     timeline.yaw[t] += 3 * u * u * (3 - 2 * u);
@@ -95,7 +93,7 @@ test("after a small yaw edit, a stretch brings the rest of the run back to its l
 test("a turn ends going the way it was asked to, with one key held", async () => {
   const run = load("beginner_full_run"), sim = await simulator(run, timelineOf(run)), wrap = d => ((d + 180) % 360 + 360) % 360 - 180;
   // in open air; at 221 and 569 a wall is near enough for a hard turn to hit it, which an easy one doesn't
-  for (const from of [221, 569, 820, 1436, 3613, 4108]) for (const degrees of [12, -12]) {
+  for (const from of [221, 569, 820, 1436, 3613, 3720]) for (const degrees of [12, -12]) {
     const to = from + 30, r = sim.turn(from, to, degrees);
     assert.equal(r.error, undefined, `tick ${from}`);
     const timeline = timelineOf(run);  // as the editor writes it
@@ -128,7 +126,7 @@ function movesOf(run) {
 
 test("a run's moves are its ramps and the air between them", () => {
   const run = load("beginner_full_run"), moves = movesOf(run);
-  assert.deepEqual(moves.slice(-6).map(m => `${m.kind} ${m.from}`), ["air 3706", "ramp 3939", "air 4007", "ramp 4082", "air 4098", "ground 4173"]);
+  assert.deepEqual(moves.slice(-6).map(m => `${m.kind} ${m.from}`), ["air 3705", "ground 3872", "air 3935", "ramp 4010", "air 4030", "ground 4091"]);
   assert.equal(moves[0].from, 0);
   moves.slice(1).forEach((m, i) => assert.equal(m.from, moves[i].to, "no gaps"));
   assert.equal(moves.at(-1).to, run.x.length);
