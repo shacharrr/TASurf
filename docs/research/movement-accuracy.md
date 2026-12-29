@@ -24,7 +24,7 @@ Five rules in our copy were not CS:S's:
 The duck's timing, leaving a `trigger_push` (its speed is added to the player's once) and a box that starts exactly on a
 brush's side were also wrong, and now follow the same sources.
 
-`TryPlayerMove` is the exception: the current SDK's version made the match worse, and the older one fits. **[measured]**
+`TryPlayerMove` was the exception until the game's December 2026 update: see below.
 
 ## Options
 
@@ -32,15 +32,29 @@ brush's side were also wrong, and now follow the same sources.
 2. Ask the game for every step. Exact, but far slower than a search over thousands of candidates needs.
 3. **Chosen:** correct the copy against recorded runs until it matches, and keep those runs as tests.
 
+## CS:S's update of 19 December 2026
+
+The first runs played after it didn't fit: every tick that slid along something ended 1/32 u further off that surface than
+we said, at the same speed. A person's own recording showed it as much as the replay bot did. **[measured]** Runs from
+October fit the older `TryPlayerMove`. Today's fit the one in the [SDK][sdk], which moves the player 1/32 u off the surface
+while sliding along it, moves less than that not at all, and stops a player who lands with under 1 u/s sideways. The game
+got it with `sv_wallbug` (0 by default; 1 is the old way), which is in the new `server.dll`. **[code]**
+
+`rust/movement` now follows the new version, and only that one: it's what the game runs. So:
+
+* Runs and previews from before the update don't replay exactly any more. 1/32 u is enough to catch a ramp's end or miss it:
+  `surf_beginner_rec`'s own inputs now leave its October line for good at its landing on tick 2457. Preview old timelines again.
+* The game's sine and cosine changed in the last digit too, so even a run without a slide isn't bit-identical to an old one.
+
 ## Result
 
 A tick is wrong when it ends more than 1/32 u, or 0.1 u/s, from the game's when started from the game's state the tick
 before.
 
-* Ten runs that played on a human player, 13,798 ticks: 4 wrong ticks. **[measured]**
-* Played from their first tick, nine of the ten end within 0.25 u of the game. The tenth goes wrong at a teleport (see
-  below) and ends 47 u away. **[measured]**
-* `tests/predict.test.js` holds four of the runs. All four fail on the code before this change.
+* surf_beginner, 4,263 ticks: no wrong ticks. Played from its first tick it stays within 0.03 u to the end. surf_year3000,
+  1,072 ticks at up to 2338 u/s: no wrong ticks. Both are played by the updated game, and both are in
+  `tests/predict.test.js`. **[measured]**
+* Before the update, ten runs that played on a person, 13,798 ticks: 4 wrong ticks with the older rule. **[measured]**
 
 The accuracy this supports is 1/32 u for a tick and 1 u after 300 ticks, on maps without the things below.
 
@@ -48,8 +62,6 @@ The accuracy this supports is 1/32 u for a tick and 1 u after 300 ticks, on maps
 
 * On surf_year3000, one to three ticks right after some teleports: the game applies ground friction and we don't.
   Cause not found. **[measured]**
-* One tick in `beginner_full_run` (3514), named in the test. Rounding is the likely cause: the game counts in float32
-  and we don't. **[assumed]**
 * Displacements, props, moving brushes and map logic aren't modelled. surf_garden_h can't be predicted for that reason.
 * Runs recorded before TASurf 1.0.1 with a knife out say `maxspeed 260` but ran at 250.
   `cut_runs fixture` with a MAXSPEED corrects it for a fixture; the runs themselves are left alone. **[measured]**

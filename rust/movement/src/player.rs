@@ -369,17 +369,27 @@ impl Player {
         }
     }
 
-    /// TryPlayerMove: the tick's move, sliding along whatever the box hits, up to four times. Returns the speed lost.
+    /// TryPlayerMove, as in CS:S since its December 2026 update: the tick's move, sliding along whatever the box hits, up
+    /// to four times. Returns the speed lost.
     fn slide(&mut self, world: &World, set: &Settings) -> f64 {
         let primal = self.vel;
         let mut original = self.vel; // the velocity when it last moved freely
         let mut planes: Vec<Vec3> = Vec::new();
         let (mut time, mut moved, mut hit_wall) = (set.dt, 0.0, false);
+        let full_speed = length(primal).max(1.0);
         for _ in 0..4 {
             if self.vel == [0.0; 3] {
                 break;
             }
-            let tr = world.trace(self.pos, add(self.pos, self.vel, time), self.hull());
+            let mut end = add(self.pos, self.vel, time);
+            if let [plane] = planes[..] {
+                end = add(end, plane, DIST_EPSILON); // off the surface it slides along
+            }
+            let mut tr = world.trace(self.pos, end, self.hull());
+            let reach = length(self.vel) * time;
+            if moved == 0.0 && tr.fraction < 1.0 && reach >= DIST_EPSILON && tr.fraction * reach < DIST_EPSILON {
+                tr.fraction = 0.0; // touching already: collect the surface, don't move
+            }
             moved += tr.fraction;
             // stuck, or it would end stuck in something
             if tr.allsolid
@@ -392,7 +402,7 @@ impl Player {
                 hit_wall = true;
                 break;
             }
-            if tr.fraction > 0.0 {
+            if tr.fraction * full_speed > DIST_EPSILON {
                 self.pos = tr.end;
                 original = self.vel;
                 planes.clear();
@@ -405,6 +415,10 @@ impl Player {
                 break;
             }
             hit_wall |= normal[2] < FLOOR;
+            if !self.ground && self.vel[2] < 0.0 && normal[2] >= FLOOR && speed2d(self.vel) < 1.0 {
+                self.vel = [0.0; 3]; // lands standing
+                break;
+            }
             planes.push(normal);
             if planes.len() == 1 && !self.ground {
                 let overbounce = if normal[2] > FLOOR { 1.0 } else { 1.0 + set.bounce * (1.0 - self.friction) };
@@ -432,7 +446,7 @@ impl Player {
                 break;
             }
         }
-        if moved == 0.0 {
+        if moved == 0.0 && !planes.is_empty() {
             self.vel = [0.0; 3];
             hit_wall = true;
         }

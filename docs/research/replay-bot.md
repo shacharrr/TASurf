@@ -49,8 +49,11 @@ group edit mode uses, which player movement passes through ([`CGameRules::Should
 surf_year3000 with a jump and two ducks (surf_year3000_rec_4, 1,072 ticks) replays on the bot `bit-identical`. The jump
 lifts the bot 4.35 u in its first tick, as it did the person, without the bot's 8.5 u crouch. **[measured]**
 
-Not checked yet: a brush only bots collide with (the second patch), several jumps in a run, and the bot passing through a
-person in record mode.
+surf_beginner_rec (4,263 ticks, 8 jumps, 19 ducks, 7 teleports) was recorded before the game's December update, so its replay
+can't match it (`movement-accuracy.md`). Checked against the editor's movement instead, which only knows a player: no wrong
+ticks. **[measured]**
+
+Not checked yet: a brush only bots collide with (the second patch), and the bot passing through a person in record mode.
 
 Previews and bot runs saved by plugins before 0.17 still hold the bot's jumps. Preview those timelines again.
 

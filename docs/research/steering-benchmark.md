@@ -1,7 +1,7 @@
 # Steering benchmark: what makes a line faster
 
 2026-12-29. Covers `rust/bench`, and `steer.rs` and `solve.rs` in `rust/movement`. Labels as in `movement-accuracy.md`. All
-numbers are **[measured]** in TASurf's own movement, not in the game. Run it with
+numbers are **[measured]** in TASurf's own movement as it was before the game's December 2026 update, not in the game. Run it with
 `cargo run --release -p tasurf-bench -- air ramp_entry full_ramp ramp_to_ramp goliath` (in `rust/`).
 
 ## Problem
