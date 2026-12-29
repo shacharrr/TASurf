@@ -5,6 +5,7 @@
 // bot (bot.sp), so you can watch from wherever you are. Record mode: you're a normal player
 // again (walking, without a weapon: 260, as the replay bot) for tas_record, e.g. a prestrafe or a
 // rough live run to start a timeline from. Editor requests wait while you're in record mode.
+// While a run plays on the bot, it passes through you in record mode too.
 //
 // Nothing here touches the player a run plays on: the replay bot, or you while you record.
 
@@ -94,12 +95,6 @@ void Mode_Apply(int client, bool changed)
 		}
 		Weapons_Strip(client);
 		SetPropIfDifferent(client, Prop_Data, "m_takedamage", DAMAGE_NO);
-		int group = GetEntProp(client, Prop_Send, "m_CollisionGroup");
-		if (group != COLLISION_DEBRIS_TRIGGER)
-		{
-			g_HumanCollision[client] = group;
-			SetEntProp(client, Prop_Send, "m_CollisionGroup", COLLISION_DEBRIS_TRIGGER);
-		}
 	}
 	else
 	{
@@ -115,10 +110,40 @@ void Mode_Apply(int client, bool changed)
 			TeleportEntity(client, NULL_VECTOR, NULL_VECTOR, still);
 		}
 		SetPropIfDifferent(client, Prop_Data, "m_takedamage", DAMAGE_YES);
-		if (GetEntProp(client, Prop_Send, "m_CollisionGroup") == COLLISION_DEBRIS_TRIGGER)
-		{
-			SetEntProp(client, Prop_Send, "m_CollisionGroup", g_HumanCollision[client]);
-		}
+	}
+}
+
+// You're never in the replay bot's way: in edit mode, and in record mode while a run plays on the bot, it passes
+// through you. (Standing where a recording ended, you stopped the run that replayed it.)
+void Mode_ApplyCollision(int client)
+{
+	if (client <= 0 || !IsClientInGame(client) || IsFakeClient(client) || !IsPlayerAlive(client))
+	{
+		return;
+	}
+	bool through = Mode_EditActive() || g_RunState != Run_Idle;
+	if (g_RunState != Run_Idle && g_RunClient == client)
+	{
+		through = false;  // the run plays on you
+	}
+	int group = GetEntProp(client, Prop_Send, "m_CollisionGroup");
+	if (through && group != COLLISION_DEBRIS_TRIGGER)
+	{
+		g_HumanCollision[client] = group;
+		SetEntProp(client, Prop_Send, "m_CollisionGroup", COLLISION_DEBRIS_TRIGGER);
+	}
+	else if (!through && group == COLLISION_DEBRIS_TRIGGER)
+	{
+		SetEntProp(client, Prop_Send, "m_CollisionGroup", g_HumanCollision[client]);
+	}
+}
+
+// A run starts: before its first tick, not when Timer_Remote comes round.
+void Mode_RunStarts()
+{
+	for (int i = 1; i <= MaxClients; i++)
+	{
+		Mode_ApplyCollision(i);
 	}
 }
 
@@ -129,6 +154,7 @@ void Mode_ApplyAll(bool changed)
 		if (IsClientInGame(i) && !IsFakeClient(i))
 		{
 			Mode_Apply(i, changed);
+			Mode_ApplyCollision(i);
 		}
 	}
 }
@@ -137,6 +163,7 @@ void Mode_ApplyAll(bool changed)
 // round restart (which respawns everyone) puts you back where you were editing.
 void Mode_Tick(int human)
 {
+	Mode_ApplyCollision(human);
 	if (!Mode_EditActive() || human <= 0 || !IsPlayerAlive(human))
 	{
 		return;

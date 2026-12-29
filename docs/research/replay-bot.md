@@ -36,6 +36,13 @@ are put back when the plugin unloads.
 
 TASurf runs offline or on a LAN with `-insecure`. Don't load it on a VAC server.
 
+## The person can be in the bot's way
+
+The first replay in game (surf_year3000, 2026-12-29) matched the recording bit for bit for 83 ticks, across a teleport, and
+then stopped: the person was still standing where the recording had ended, in record mode, and the bot ran into them. Its
+edge stopped 0.06 u from theirs. **[measured]** While a run plays on the bot, the plugin now gives the person the collision
+group edit mode uses, which player movement passes through ([`CGameRules::ShouldCollide`][gr]). **[code]**
+
 ## Still to check in game
 
 That it works: `tas_status` says "the replay bot moves like a player", and a recording with a jump in it replays on the
@@ -44,4 +51,5 @@ bot `bit-identical`. Until then, only the bytes and the compiled plugin are chec
 Previews and bot runs saved by plugins before 0.17 still hold the bot's jumps. Preview those timelines again.
 
 [gm]: https://github.com/nillerusr/source-engine/blob/master/game/shared/cstrike/cs_gamemovement.cpp
+[gr]: https://github.com/ValveSoftware/source-sdk-2013/blob/master/src/game/shared/gamerules.cpp
 [bot]: https://github.com/nillerusr/source-engine/blob/master/game/shared/cstrike/bot/bot.h
