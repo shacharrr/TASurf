@@ -733,7 +733,7 @@
           <label class="chk" title="The run's time, and the stage's"><input id="r_ov_timer" type="checkbox">Timer</label>
           <label class="chk" title="The stage's name, fading out, as you get into it"><input id="r_ov_stage" type="checkbox">Stage text</label>
         </div></div>
-        <div class="prow" id="ovplaces" hidden><span class="pl"></span><span class="note">Drag them on the preview</span><span class="push"></span><button type="button" id="ovreset" title="Every overlay back to its own corner and size">Reset places</button></div>
+        <div class="prow" id="ovplaces" hidden><span class="pl"></span><span class="note">Drag to place</span><span class="push"></span><button type="button" id="ovreset" title="Every overlay back to its own corner and size">Reset places</button></div>
         <div class="prow"><span class="pl">Add</span><label class="chk" title="Blends many frames into each one, as a camera does"><input id="r_motion_blur" type="checkbox">Motion blur</label></div>
         <div class="prow"><span class="pl"></span><label class="chk" title="Record the game's sound too"><input id="r_audio" type="checkbox">Sound</label></div>
         <div class="prow"><span class="pl">Name</span><span class="field wide"><input id="x_name" type="text" spellcheck="false" maxlength="68"
@@ -884,7 +884,7 @@
       <h3>How it works</h3>
       <ol>
         <li><b>Render video</b> saves and bakes the timeline, as Run does. In the game you're moved to the spectators and watch the replay
-          bot in first person (with the replay pitch from Look); the path drawings are hidden.</li>
+          bot in first person (with the replay pitch from Look); the path drawings are hidden, unless Path is on.</li>
         <li>The bot plays the run at normal speed (slower with motion blur, which renders many frames for each one). SVR records from
           tick 0 to the last tick, plus the seconds after it you set.</li>
         <li>Then you're put back on your team where you were, and the video is moved to the project's <code>videos</code> folder. It
@@ -904,9 +904,15 @@
           smaller files and take much longer</span>
         <span class="k">Motion blur</span><span>blends many rendered frames into each video frame, as a camera does: samples are per video
           frame (60 at 60 fps is 3600 frames a second of video), exposure is how much of each frame's time they cover</span>
+        <span class="k">Overlays</span><span>Path is drawn in the game. The others, except Speed, are put on the recorded video afterwards, which
+          needs FFmpeg: open a terminal and type <code>winget install ffmpeg</code>. If that fails, you keep the video without them.
+          Drag one on the preview to move it, its corner to size it, double-click it to put it back</span>
+        <span class="k">Events</span><span>under the preview: where stages (◆), other tries (▯) and teleports inside a stage (•) are, and where the timer
+          starts and stops (▼). They're found from the names on the map, which can be wrong: click one to change its type or name, or
+          drag it. What a place is counts for every run on that map; when things happen, for this timeline only</span>
         <span class="k">Speed on screen</span><span>SVR's speed number, of the player you watch: horizontal, 3D or vertical; its font,
-          colours, border or shadow; where on screen (-100 to 100 across and down, 0 is the middle); how often it changes; and a delay
-          to match the picture</span>
+          colours, border or shadow; where on screen (-100 to 100 across and down, 0 is the middle); how often it changes. The delay
+          matches it, and the other overlays, to the picture</span>
         <span class="k">Camera</span><span>show the weapon or not, and the seconds of video after the last tick</span>
       </div>
       <h3>SVR</h3>

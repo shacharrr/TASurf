@@ -15,6 +15,7 @@ _Automatically runs CS:S on `-insecure` to minimize VAC danger._
 
 * **SVR** (Source Video Render) by Crashfort,
   https://github.com/crashfort/SourceDemoRender/releases/latest.
+* **FFmpeg**, only for keys, speed graph, mini map, timer and stage text on exported videos: `winget install ffmpeg` in a terminal.
 
 **2. TASurf:**
 Download the installer from the
@@ -225,7 +226,7 @@ docs/timeline-format.md     timeline JSON reference
 docs/file-formats.md        baked file, start file, run CSV and metadata formats
 docs/design.md              determinism model, reset sequence, known limits, later milestones
 timelines/example_surf.json example timeline for surf_beginner
-tasurf/editor_static/       the editor page (index.html), its start screen (start.js), menus (menubar.js), Moves panel (moves.js, panel.js), 3D view (view3d.js) and prediction (predict.js, movement.wasm)
+tasurf/editor_static/       the editor page (index.html), its start screen (start.js), menus (menubar.js), Moves panel (moves.js, panel.js), 3D view (view3d.js), exported videos' overlays (stages.js, overlay.js, exportview.js) and prediction (predict.js, movement.wasm)
 tests/                      the prediction against recorded runs (Node), and those runs cut small
 rust/                       the back end: baker, checks, editor server, command line
   src/                      one module per job: timeline.rs, interp.rs, bake.rs, editdoc.rs, editor.rs, ...

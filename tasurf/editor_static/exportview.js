@@ -54,7 +54,7 @@ const ExportView = (() => {
   }
   function show() {  // what the ticked boxes bring with them
     const placed = Object.keys(api_.places).length || $("r_velo_x").value !== "0" || $("r_velo_y").value !== "90" || $("r_velo_size").value !== "48";
-    $("ovplaces").hidden = !(any(DRAWN) || $("r_velo").checked); $("ovreset").style.visibility = placed ? "" : "hidden";
+    $("ovplaces").hidden = !(any(DRAWN) || $("r_velo").checked); $("ovreset").hidden = !placed;
   }
   // one box over each overlay, to drag and size it by: { x, y, w, h } in Overlay's units
   function boxes(m, t, W) {

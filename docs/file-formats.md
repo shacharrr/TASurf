@@ -31,7 +31,10 @@ load surf_beginner_edit.preview
 preview
 ```
 
-The last line is `run` (normal speed, a numbered run CSV), `preview` (sped up,
+A render's last lines are `render <movie file>`, `tail <seconds>`, `viewmodel 0|1` and, from plugin 0.18, `path <run CSV>`:
+the path drawn in the video (docs/research/video-overlays.md).
+
+Otherwise the last line is `run` (normal speed, a numbered run CSV), `preview` (sped up,
 `runs/<name>.preview.csv`), or `record <tick>`: the timeline plays you to that tick,
 then you're recorded (`<name>.record.tas`; the recording is saved as
 `baked/<name>_from<tick>.tas`). The editor replaces a pending `preview` with a newer
