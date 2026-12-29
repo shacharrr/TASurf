@@ -750,6 +750,64 @@ fn numbers(text: Option<&String>, n: usize) -> Option<Vec<f64>> {
     out.iter().all(|v| v.is_finite()).then_some(out)
 }
 
+/// What the map's author left that tells its stages apart (tasurf/editor_static/stages.js reads it): where teleports
+/// land, what each teleport goes to (one entry a teleport; those with a landmark keep your place relative to it, so they
+/// land nowhere in particular and are left out), and the named triggers, which timer zones are, as boxes.
+pub fn read_marks(path: &Path) -> Result<Value, String> {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let data = std::fs::read(path).map_err(|e| crate::io_error(&e, path))?;
+    if data.len() < 1036 || &data[..4] != b"VBSP" {
+        return Err(format!("{}: not a Source map", name));
+    }
+    let read = |e: String| format!("{}: can't read the map ({})", name, e);
+    let models = records(&data, LUMP_MODELS, 48).map_err(read)?;
+    let text: Vec<char> = lump(&data, LUMP_ENTITIES).map_err(read)?.iter().map(|&b| b as char).collect();
+    Ok(marks(&text, &models))
+}
+
+fn marks(text: &[char], models: &[u8]) -> Value {
+    let (mut places, mut teleports, mut zones) = (Vec::new(), Vec::new(), Vec::new());
+    for ent in entities(text) {
+        let get = |k: &str| ent.get(k).map(String::as_str).unwrap_or("");
+        let origin = numbers(ent.get("origin"), 3);
+        match get("classname") {
+            "info_teleport_destination" => {
+                if let Some(at) = origin {
+                    places.push(json!({"name": get("targetname"), "at": at}));
+                }
+            }
+            "trigger_teleport" if get("landmark").is_empty() => teleports.push(json!(get("target"))),
+            "trigger_multiple" if !get("targetname").is_empty() => {
+                let Some(m) = get("model").strip_prefix('*').and_then(|m| m.parse::<usize>().ok()).filter(|m| *m < models.len() / 48) else { continue };
+                let o = origin.unwrap_or_else(|| vec![0.0; 3]);
+                let side = |from: usize| (0..3).map(|a| f32_at(models, 48 * m + from + 4 * a) + o[a]).collect::<Vec<f64>>();
+                zones.push(json!({"name": get("targetname"), "lo": side(0), "hi": side(12)}));
+            }
+            _ => {}
+        }
+    }
+    json!({"places": places, "teleports": teleports, "zones": zones})
+}
+
+#[cfg(test)]
+mod mark_tests {
+    use super::*;
+
+    #[test]
+    fn marks_are_places_teleports_and_named_triggers() {
+        let text: Vec<char> = r#"{ "classname" "info_teleport_destination" "targetname" "s2" "origin" "1 2 3" }
+            { "classname" "trigger_teleport" "target" "s2" "model" "*1" } { "classname" "trigger_teleport" "target" "x" "landmark" "l" }
+            { "classname" "trigger_multiple" "targetname" "s2_startzone" "model" "*1" "origin" "100 0 0" }
+            { "classname" "trigger_multiple" "model" "*1" } { "classname" "trigger_multiple" "targetname" "off" "model" "*9" }"#.chars().collect();
+        let mut models = vec![0u8; 96];
+        for (i, v) in [-8f32, -8.0, 0.0, 8.0, 8.0, 64.0].iter().enumerate() {
+            models[48 + 4 * i..52 + 4 * i].copy_from_slice(&v.to_le_bytes());
+        }
+        assert_eq!(marks(&text, &models), json!({"places": [{"name": "s2", "at": [1.0, 2.0, 3.0]}], "teleports": ["s2"],
+            "zones": [{"name": "s2_startzone", "lo": [92.0, -8.0, 0.0], "hi": [108.0, 8.0, 64.0]}]}));
+    }
+}
+
 /// What the map shows besides its brushes, for the 3D view: its sky, its 3D
 /// skybox's camera and its props, static and prop_* entities, as the same JSON.
 pub fn read_props(path: &Path) -> Result<Value, String> {

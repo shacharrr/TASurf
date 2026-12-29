@@ -4,13 +4,13 @@
 //   1. timer zones: triggers named like s2_startzone, stage3_start, zone_b1_start, map_startzone;
 //   2. the names of the places teleports go to: stage04, s3_reset, to_b2, failman5. A family of names with one word and
 //      different numbers counts as stages when they are where failing sends you (several teleports each);
-//   3. a guess: a place several teleports go to is where a stage starts, a place only one goes to is inside a stage.
+// Neither: the map counts as one long stage (linear). Guessing stages from teleports alone was wrong more often than right.
 // Bonuses are told by their names. A teleport to anywhere else is inside the stage it's in, and one back to the start of
 // the stage is another try. What you correct (fixes) wins over all of it and is kept for the map.
 "use strict";
 const Stages = (() => {
   const SHORT = "(?:^|_)";
-  const BONUS = new RegExp(`(?:bonus|bouns|boner)|${SHORT}b\\d*(?![a-z]{2})(?=_|$|\\d|\\.|[a-z](?:_|$))`);
+  const BONUS = new RegExp(`(?:bonus|bouns|boner)|${SHORT}b(?:fail|failspawn|spawn)_?\\d|${SHORT}b\\d*(?![a-z]{2})(?=_|$|\\d|\\.|[a-z](?:_|$))`);
   const NOISE = /(?:^|_)(?:tp|tele|teleport|dest|desti|destination|destinate|info|to|spawn|start|begin(?!\d)|fail|failed|fallback|reset|restart|zone|startzone|timer|mod|tm|map|enter|room|left|right|ct|t(?!\d)|stopper|trigger|triggermult)(?=_|$)/g;
   const NOT_STAGE = /jail|secret|scrub|box|hub|trail|credit|knife|mid_|lobby|sky|trick/;
   const ZONE_NO = /hop|jump|allow|check|filter|cp_?\d|falldmg|completed|zone_?end|end(?:_?zone)?s?(?:_|$)|_end|end$/;
@@ -19,7 +19,10 @@ const Stages = (() => {
   /** A name in lower case with its words apart: "DestiFallback2-1" -> "desti_fallback2_1". */
   const words = s => String(s || "").replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase().replace(/[^a-z0-9.]+/g, "_").replace(/^_+|_+$/g, "");
   const num = (w, re) => { const m = re.exec(w); return m ? parseInt(m[1], 10) : null; };
-  const bonusOf = w => num(w, /(?:bonus|bouns|boner)_?0*(\d+)/) ?? num(w, /(?:^|_)b_?0*(\d+)/);
+  const BSTART = "_?(?:(?:start|spawn|fail|failspawn|restart|room|zone|stage)_?)*0*(\\d+)";
+  const bonusOf = w => num(w, new RegExp("(?:bonus|bouns|boner)" + BSTART)) ?? num(w, new RegExp("(?:^|_)b" + BSTART));
+  /** Whose bonus it is, from a name without a number: "TaiiKii_Bonus_Startzone" -> "taiikii". */
+  const bonusWord = w => stem(w).replace(/bonus|bouns|boner|(?:re)?start|zone|spawn|reset|level|stage|(?:^|_)b(?=_|$)|(?:^|_)s\d+(?=_|$)/g, "").replace(/_/g, "");
   const stem = w => { let s = w; for (let i = 0; i < 3; i++) s = s.replace(NOISE, "_"); return s.replace(/^_+|_+$|(?<=_)_+/g, ""); };
 
   /** The words that could stand for "stage" in a name, with the number each has: [["stage", 4]]. */
@@ -68,7 +71,7 @@ const Stages = (() => {
     if (!w) return null;
     if (BONUS.test(w)) {
       const n = bonusOf(w);
-      return mark("bonus", n, n == null ? stem(w).replace(/bonus|bouns|boner|_b(?=_|$)/g, "").replace(/^_+|_+$/g, "") : "");
+      return mark("bonus", n, n == null ? bonusWord(w) : "");
     }
     if (fam) { const hit = families(w).find(([f]) => f === fam); if (hit) return mark("stage", hit[1]); }
     const m = /stage_?([a-z]{3,})/.exec(w);  // stage_pumpkin
@@ -77,7 +80,7 @@ const Stages = (() => {
     return null;
   }
 
-  /** The map's marks: { zones: [{ mark, lo, hi }], ends: [...], places: [{ at, name, count, mark }], by }. facts: /api/mapmarks. */
+  /** The map's marks, by: what they come from ("zones", "names", or "linear": no stages): { zones: [{ mark, lo, hi }], ends: [...], places: [{ at, name, count, mark }], by }. facts: /api/mapmarks. */
   function read(facts) {
     const f = facts || {}, count = new Map();
     for (const t of f.teleports || []) if (t) count.set(t.toLowerCase(), (count.get(t.toLowerCase()) || 0) + 1);
@@ -89,12 +92,10 @@ const Stages = (() => {
     const ends = all.filter(z => /end/.test(z.w) && /map|stage|^(?:zone_)?end/.test(z.w) && !BONUS.test(z.w) && !/hop|jump|allow/.test(z.w));
     const pfam = family(places.map(p => ({ w: p.w, count: p.count })));
     for (const p of places) p.mark = says(p.w, pfam, false);
-    const zoned = zones.some(z => z.mark.kind === "stage"), named = places.some(p => p.mark && p.mark.kind === "stage");
-    const linear = !zoned && !named && zones.some(z => z.mark.kind === "map");
-    // nothing named: where several teleports go. Not on a map whose zones say it has only a start and an end.
-    const guess = !zoned && !named && !linear;
-    if (guess) for (const p of places) if (!p.mark && p.count >= 3 && !NOT_STAGE.test(p.w)) { p.mark = mark("stage", null, p.w); p.guess = true; }
-    return { zones, ends, places, staged: zoned || named, by: zoned ? "zones" : named ? "names" : linear ? "linear" : guess && places.some(p => p.guess) ? "guess" : "none" };
+    const many = l => new Set(l.filter(x => x.mark && x.mark.kind === "stage").map(x => x.mark.key)).size;
+    if (!pfam && many(places) < 3) for (const p of places) if (p.mark && p.mark.kind === "stage") p.mark = null;  // a word or two after "stage": not a set
+    const nz = many(zones), np = many(places), zoned = nz > 0 && nz >= np - 1, named = np > 0;
+    return { zones, ends, places, staged: zoned || named, by: zoned ? "zones" : named ? "names" : "linear" };
   }
 
   const inside = (z, x, y, h) => z.lo[0] <= x + 16 && z.hi[0] >= x - 16 && z.lo[1] <= y + 16 && z.hi[1] >= y - 16 && z.lo[2] <= h + 72 && z.hi[2] >= h;
@@ -123,7 +124,6 @@ const Stages = (() => {
     let first = z0 && z0.mark, near = 1024;
     if (!first) for (const q of info.places) if (q.mark) { const e = Math.hypot(q.at[0] - p0[0], q.at[1] - p0[1], q.at[2] - p0[2]); if (e < near) { near = e; first = q.mark; } }
     if (!first || (first.kind === "map" && info.staged)) first = info.staged ? mark("stage", 1) : mark("map");
-    if (info.by === "guess" && first.kind === "stage") first = { ...first, label: "" };
     const out = [{ kind: first.kind, key: first.key, n: first.n, from: 0, id: "start", mark: first, tries: [], jumps: [] }];
     let was = z0 || null;
     const used = new Set();
@@ -136,7 +136,7 @@ const Stages = (() => {
         m = q && q.mark;
       }
       const z = zoneAt(p, tele);
-      if (z && z !== was && (!m || info.by === "zones" && z.mark.kind !== "map")) { m = z.mark; if (!tele || !id) id = "z:" + z.name.toLowerCase(); }
+      if (z && z !== was && (!m || z.mark.kind !== "map")) { m = z.mark; if (!tele || !id) id = "z:" + z.name.toLowerCase(); }
       was = z || null;
       if (!m && !tele && info.by === "names" && cur.kind === "stage" && cur.n != null)  // the next stage, reached without a teleport
         for (const q of info.places) if (q.mark && q.mark.kind === "stage" && q.mark.n === cur.n + 1 && Math.hypot(q.at[0] - p[0], q.at[1] - p[1], q.at[2] - p[2]) < 256) { m = q.mark; id = "d:" + q.name.toLowerCase(); break; }

@@ -49,6 +49,8 @@ const PANEL_FALLBACK: &str = include_str!("../../tasurf/editor_static/panel.js")
 const START_FALLBACK: &str = include_str!("../../tasurf/editor_static/start.js"); // the start screen
 const MENUBAR_FALLBACK: &str = include_str!("../../tasurf/editor_static/menubar.js"); // the top bar's menus
 const PREDICT_FALLBACK: &str = include_str!("../../tasurf/editor_static/predict.js"); // the instant prediction
+const STAGES_FALLBACK: &str = include_str!("../../tasurf/editor_static/stages.js"); // which stage a run is in
+const OVERLAY_FALLBACK: &str = include_str!("../../tasurf/editor_static/overlay.js"); // the exported videos' overlays
 const MOVEMENT_FALLBACK: &[u8] = include_bytes!("../../tasurf/editor_static/movement.wasm"); // what it computes with
 
 /// An API failure answered with 400 and {"error": ...}.
@@ -1261,6 +1263,21 @@ impl Editor {
         crate::bspmap::read_clip(&self.map_path(name)?)
     }
 
+    /// What tells the map's stages apart (bspmap::read_marks), for the exported video's overlays.
+    pub fn map_marks(&self, name: &str) -> Result<Value, String> {
+        crate::bspmap::read_marks(&self.map_path(name)?)
+    }
+
+    /// A run by its file's name, as the page has its runs: what a render played, for the overlays.
+    pub fn run_file(&self, file: &str) -> Api<Value> {
+        let d = self.data_dir().ok_or_else(|| NO_GAME.to_string())?;
+        if !name_ok(file) {
+            return Err(format!("bad run name {}", py::repr_str(file)));
+        }
+        let run = read_run(&d.join("runs").join(file))?;
+        Editor::run_payload(Some(&run), None)
+    }
+
     /// The map's sky, 3D skybox camera and props (bspmap::read_props), for the 3D view.
     pub fn map_props(&self, name: &str) -> Result<Value, String> {
         crate::bspmap::read_props(&self.map_path(name)?)
@@ -1561,6 +1578,9 @@ fn handle_get(ed: &Editor, path: &str, query: &str) -> Option<Api<Value>> {
         "/api/starts" => Ok(ed.starts()),
         "/api/setup" => Ok(crate::launch::status()), // the desktop app: the start screen's Game setup
         "/api/render" => Ok(crate::render::status()), // the desktop app: render settings, the render under way
+        "/api/mapmarks" => need("name").and_then(|n| ed.map_marks(&n)),
+        "/api/runfile" => need("name").and_then(|n| ed.run_file(&n)),
+        "/api/render/events" => Ok(crate::render::events(q.get("map").map_or("", String::as_str), q.get("timeline").map_or("", String::as_str))),
         "/api/fonts" => Ok(json!({"fonts": crate::render::fonts()})), // for the speed overlay's font
         _ => return None,
     })
@@ -1573,7 +1593,8 @@ fn handle_post(ed: &Editor, path: &str, raw: &[u8]) -> Option<Api<Value>> {
         py::loads(&String::from_utf8_lossy(raw))
     };
     let known = ["/api/update", "/api/op", "/api/state", "/api/save", "/api/run", "/api/preview", "/api/record", "/api/draw", "/api/changemap", "/api/import", "/api/create",
-        "/api/setup", "/api/launch", "/api/browse", "/api/render", "/api/render/settings", "/api/render/open"];
+        "/api/setup", "/api/launch", "/api/browse", "/api/render", "/api/render/settings", "/api/render/open", "/api/render/events",
+        "/api/render/overlaid"];
     if !known.contains(&path) {
         return match parsed {
             Err(e) => Some(Err(e)),
@@ -1614,6 +1635,9 @@ fn handle_post(ed: &Editor, path: &str, raw: &[u8]) -> Option<Api<Value>> {
             }
             // the desktop app: rendering runs to video with SVR (render.rs)
             "/api/render/settings" => crate::render::save(body).map(|_| crate::render::status()),
+            "/api/render/events" => crate::render::save_events(body).map(|_| json!({"error": null})),
+            "/api/render/overlaid" => crate::compose::finish(body.get("id").and_then(Value::as_str).unwrap_or(""),
+                body.get("error").and_then(Value::as_str)).map(|_| json!({"error": null})),
             "/api/render/open" => crate::render::open(
                 body.get("what").and_then(Value::as_str).unwrap_or("file"),
                 body.get("name").and_then(Value::as_str),
@@ -1622,7 +1646,7 @@ fn handle_post(ed: &Editor, path: &str, raw: &[u8]) -> Option<Api<Value>> {
             "/api/render" => {
                 let name = body_str(body, "name")?;
                 let video = body.get("video").and_then(Value::as_str).unwrap_or("");
-                let (file, action) = match crate::render::prepare(name, video) {
+                let (file, action) = match crate::render::prepare(name, video, body.get("path").and_then(Value::as_str).filter(|p| name_ok(p))) {
                     Ok(p) => p,
                     Err(e) => return Ok(error_value(Some(&e))),
                 };
@@ -1654,13 +1678,15 @@ fn handle(ed: &Editor, mut stream: TcpStream) -> std::io::Result<()> {
         None => return Ok(()),
     };
     let result = match req.method.as_str() {
-        "GET" if ["/view3d.js", "/predict.js", "/moves.js", "/panel.js", "/start.js", "/menubar.js", "/movement.wasm"].contains(&req.path.as_str()) => {
+        "GET" if ["/view3d.js", "/predict.js", "/moves.js", "/panel.js", "/start.js", "/menubar.js", "/stages.js", "/overlay.js", "/movement.wasm"].contains(&req.path.as_str()) => {
             let (fallback, kind) = match req.path.as_str() {
                 "/view3d.js" => (VIEW3D_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 "/moves.js" => (MOVES_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 "/panel.js" => (PANEL_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 "/start.js" => (START_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 "/menubar.js" => (MENUBAR_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
+                "/stages.js" => (STAGES_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
+                "/overlay.js" => (OVERLAY_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 "/predict.js" => (PREDICT_FALLBACK.as_bytes(), "text/javascript; charset=utf-8"),
                 _ => (MOVEMENT_FALLBACK, "application/wasm"),
             };
@@ -1696,6 +1722,11 @@ fn handle(ed: &Editor, mut stream: TcpStream) -> std::io::Result<()> {
             return respond(&mut stream, 200, &index_html(), "text/html; charset=utf-8");
         }
         "GET" => handle_get(ed, &req.path, &req.query),
+        "POST" if req.path == "/api/render/frame" => {
+            // a frame of the overlays, as it is (rgba)
+            let id = parse_query(&req.query).get("id").cloned().unwrap_or_default();
+            Some(crate::compose::frame(&id, &req.body).map(|_| json!({"error": null})))
+        }
         "POST" => handle_post(ed, &req.path, &req.body),
         _ => return respond(&mut stream, 501, b"unsupported method", "text/plain"),
     };

@@ -567,6 +567,10 @@ bool Remote_ReadRequest(const char[] path, char[] id, int idlen, char[] name, in
 		{
 			g_ReqRenderViewmodel = StringToInt(line[10]) != 0;
 		}
+		else if (strncmp(line, "path ", 5) == 0)
+		{
+			strcopy(g_ReqRenderPath, sizeof(g_ReqRenderPath), line[5]);
+		}
 	}
 	delete f;
 	return true;
