@@ -115,6 +115,8 @@ test("a turn ends going the way it was asked to, with one key held", async () =>
     assert.ok(Math.abs(p.hspeed[i] - r.after) < 0.1);
   }
   assert.ok(sim.turn(1436, 1446, 120).error);
+  // going nearly straight on hits a wall here, which turns you as far too, at a third of the speed
+  for (const degrees of [-78, -85, -95]) assert.ok(sim.turn(487, 527, degrees).after > 850, `${degrees}: not off the wall`);
 });
 
 function movesOf(run) {

@@ -45,7 +45,10 @@ Choice: from half the best turn on, one key, which keeps at least 75 % of the ga
 swings. The person can always take the other one.
 
 The first version looked for the steer between nothing and the hardest one. Near walls it answered "can't": the hardest
-steer hit a wall, which turned it the other way. It now takes the easiest steer that turns enough.
+steer hit a wall, which turned it the other way. The second took the easiest steer that turns enough. On
+surf_beginner ticks 487 to 526 that went nearly straight into a wall, which turned it as far as asked and took the speed
+from 909 to 322 u/s. It now looks at 30 steers, and of those that turn far enough it takes the one that ends the fastest: 70° there
+keeps 913 u/s. A gentler even turn hits that wall; then the card says so, or that it can't. **[measured]**
 
 ## Limits
 

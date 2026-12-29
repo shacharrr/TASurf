@@ -220,6 +220,9 @@ fn refine(first: &[f64], apart: usize, tries: usize, seed: u64, width: f64, cost
     knots
 }
 
+/// How many steers to look at for the ones that turn far enough: a wall can leave only a narrow stretch of them clear.
+const STEERS: usize = 30;
+
 /// The one steer that, held for `ticks`, turns the velocity by `turn` degrees (left positive). Turning evenly costs the
 /// least speed: what a tick loses grows with the square of how far its steer is from 1. None when even a hard turn
 /// (`HARDEST`) isn't enough.
@@ -232,23 +235,35 @@ pub fn steer_for_turn(
     ticks: usize,
     turn: f64,
 ) -> Option<f64> {
-    // the easiest that is enough: a harder one may hit a wall, which turns it anyhow
-    let enough = |steer: &f64| turn_of(world, set, start, buttons, move_speed, ticks, steer * turn.signum()) * turn.signum() >= turn.abs();
-    let mut high = (1..=12).map(|i| HARDEST * i as f64 / 12.0).find(enough)?;
-    let mut low = high - HARDEST / 12.0;
-    for _ in 0..40 {
-        let middle = (low + high) / 2.0;
-        if enough(&middle) {
-            high = middle
-        } else {
-            low = middle
+    let held = |steer: f64| hold(world, set, start, buttons, move_speed, ticks, steer * turn.signum());
+    let enough = |steer: f64| held(steer).0 * turn.signum() >= turn.abs();
+    // hitting a wall turns you too, so more than one steer can turn this far: the one that ends the fastest
+    let step = HARDEST / STEERS as f64;
+    let reached: Vec<bool> = (0..=STEERS).map(|i| i > 0 && enough(step * i as f64)).collect();
+    let crossing = |i: usize| {
+        let (mut low, mut high) = (step * (i - 1) as f64, step * i as f64);
+        for _ in 0..40 {
+            let middle = (low + high) / 2.0;
+            if enough(middle) {
+                high = middle
+            } else {
+                low = middle
+            }
         }
-    }
-    Some(high * turn.signum())
+        high
+    };
+    let found = (1..=STEERS).filter(|&i| reached[i] && !reached[i - 1]).map(crossing);
+    let fastest = found.map(|steer| (speed2d(held(steer).1.vel), steer)).max_by(|a, b| a.0.total_cmp(&b.0))?;
+    Some(fastest.1 * turn.signum())
 }
 
 /// How many degrees (left positive) holding one steer for `ticks` turns the velocity.
 pub fn turn_of(world: &World, set: &Settings, start: &Player, buttons: &[i32], move_speed: f64, ticks: usize, steer: f64) -> f64 {
+    hold(world, set, start, buttons, move_speed, ticks, steer).0
+}
+
+/// Holding one steer for `ticks`: how far it turns the velocity, and the player then.
+fn hold(world: &World, set: &Settings, start: &Player, buttons: &[i32], move_speed: f64, ticks: usize, steer: f64) -> (f64, Player) {
     let mut player = *start;
     let mut total = 0.0;
     for t in 0..ticks {
@@ -257,7 +272,7 @@ pub fn turn_of(world: &World, set: &Settings, start: &Player, buttons: &[i32], m
         player.tick(world, set, &cmd);
         total += wrap(heading(player.vel) - was);
     }
-    total
+    (total, player)
 }
 
 /// A turn as a timeline plays it: a yaw every few ticks and one side key held.

@@ -303,7 +303,8 @@
     const line = mine ? null : myLine(), p = pathNow();
     let off = null;
     if (line && p && to <= p.n && to <= line.x.length) off = Math.hypot(p.x(to - 1) - line.x[to - 1], p.y(to - 1) - line.y[to - 1], p.z(to - 1) - line.z[to - 1]);
-    insText("turnnote", mine ? P.note : off > 1 ? `After your edit these ticks end ${nice(off)} u from your line.` : "");
+    const hit = mine ? pathHits().reduce((sum, h) => (h.t >= from && h.t < to ? sum + h.lost : sum), 0) : 0;
+    insText("turnnote", mine ? [hit >= 50 ? `Hits something: −${nice(hit)} u/s` : "", P.note].filter(Boolean).join(". ") : off > 1 ? `After your edit these ticks end ${nice(off)} u from your line.` : "");
     $("turnnote").hidden = !$("turnnote").textContent;
     $("aimedrow").hidden = !aimed || turning;
     $("backbtn").disabled = !myLine() || !!aimed; $("fasterbtn").disabled = !!aimed;
